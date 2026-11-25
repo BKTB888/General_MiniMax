@@ -15,7 +15,7 @@ pub fn position<S: GameState + 'static>(seed: u64, plies: u32) -> S {
     let mut state = S::default();
     for _ in 0..plies {
         let choice = player(&state);
-        state.make_move(choice);
+        state.try_move(choice).unwrap();
         if state.get_result().is_some() {
             state.undo();
             break;
@@ -39,7 +39,9 @@ pub fn perft<S: GameState>(state: &mut S, depth: u8) -> u64 {
     }
     let mut count = 0;
     for choice in moves {
-        state.make_move(choice);
+        // SAFETY: a finished game returned above, and `undo` restores the state the candidates
+        // came from.
+        unsafe { state.make_move(choice) };
         count += perft(state, depth - 1);
         state.undo();
     }
@@ -47,13 +49,14 @@ pub fn perft<S: GameState>(state: &mut S, depth: u8) -> u64 {
 }
 
 /// Adds one bench to `group` per operation a search repeats at every node, all on `state`.
-/// `state` must not be finished, since `make_move_undo` plays its first candidate move.
+/// Panics if `state` is finished, since `make_move_undo` plays its first candidate move.
 #[cfg(feature = "bench")]
 pub fn node_ops<S: GameState>(
     group: &mut BenchmarkGroup<WallTime>,
     mut state: S,
     eval: impl Evaluation<S>,
 ) {
+    assert!(state.get_result().is_none(), "no move in a finished game");
     let choice = state.candidate_moves()[0];
 
     group.bench_function("candidate_moves", |b| b.iter(|| state.candidate_moves()));
@@ -64,7 +67,8 @@ pub fn node_ops<S: GameState>(
     // Undoing restores `state`, so every iteration plays the same move.
     group.bench_function("make_move_undo", |b| {
         b.iter(|| {
-            state.make_move(choice);
+            // SAFETY: the game isn't over, and `undo` restores the state `choice` came from.
+            unsafe { state.make_move(choice) };
             state.undo();
         })
     });

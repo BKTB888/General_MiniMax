@@ -329,27 +329,29 @@ fn test_generate_throws() {
 #[test]
 fn test_repetition_draw() {
     let mut board = Mlp::default();
-    let (x1, x2, y1, y2) = (hex(-1, -1), hex(-1, 0), hex(1, 1), hex(1, 0));
+    // Black's queen shuffles between `x1` and `x2`, white's between `y1` and `y2`.
+    let (x1, x2, y1, y2) = (hex(-2, -2), hex(-2, -1), hex(1, 1), hex(1, 0));
     let setup = [
         Turn::Place(hex(0, 0), Bug::Spider),
-        Turn::Place(x1, Bug::Queen),
+        Turn::Place(hex(-1, -1), Bug::Spider),
         Turn::Place(y1, Bug::Queen),
+        Turn::Place(x1, Bug::Queen),
     ];
     let shuffle = [
-        Turn::Move(x1, x2),
         Turn::Move(y1, y2),
-        Turn::Move(x2, x1),
+        Turn::Move(x1, x2),
         Turn::Move(y2, y1),
+        Turn::Move(x2, x1),
     ];
     // Setting up makes the position once, and each shuffle makes it again.
     for turn in setup.into_iter().chain(shuffle).chain(shuffle) {
         assert_eq!(board.get_result(), None);
-        board.make_move(turn);
+        board.try_move(turn).unwrap();
     }
     assert_eq!(board.get_result(), Some(GameResult::Draw));
     board.undo();
     assert_eq!(board.get_result(), None);
-    board.make_move(Turn::Move(y2, y1));
+    board.try_move(Turn::Move(x2, x1)).unwrap();
     assert_eq!(board.get_result(), Some(GameResult::Draw));
 }
 
@@ -358,19 +360,18 @@ fn test_finds_winning_move() {
     // ．．．🐝🕷．．
     //．．🐜🐜🐝．．
     // ．．．🦗🪲
-    let mut board = Mlp::default();
-    for turn in [
-        Turn::Place(hex(0, 0), Bug::Queen),
-        Turn::Place(hex(1, 0), Bug::Spider),
-        Turn::Place(hex(-1, 1), Bug::Ant),
-        Turn::Place(hex(0, 1), Bug::Ant),
-        Turn::Place(hex(1, 2), Bug::Grasshopper),
-        Turn::Place(hex(1, 1), Bug::Queen),
-        Turn::Place(hex(2, 2), Bug::Beetle),
-        Turn::Pass,
-    ] {
-        board.make_move(turn);
-    }
+    let mut board = Mlp::set_up(
+        8,
+        &[
+            (hex(0, 0), Bug::Queen, Color::White),
+            (hex(1, 0), Bug::Spider, Color::Black),
+            (hex(-1, 1), Bug::Ant, Color::White),
+            (hex(0, 1), Bug::Ant, Color::Black),
+            (hex(1, 2), Bug::Grasshopper, Color::White),
+            (hex(1, 1), Bug::Queen, Color::Black),
+            (hex(2, 2), Bug::Beetle, Color::White),
+        ],
+    );
     for depth in 0..3 {
         let (turn, score) = alphabeta(stupid_eval::<Mlp>).find_best(&mut board, depth, None);
         assert_eq!(turn, Turn::Move(hex(-1, 1), hex(2, 1)));
@@ -386,17 +387,16 @@ fn test_finds_winning_move() {
 fn test_finds_queen_escape() {
     //．．🕷🐝🐝．
     // ．．🦗🕷．
-    let mut board = Mlp::default();
-    for turn in [
-        Turn::Place(hex(0, 0), Bug::Queen),
-        Turn::Place(hex(1, 0), Bug::Queen),
-        Turn::Place(hex(1, 1), Bug::Spider),
-        Turn::Place(hex(0, 1), Bug::Grasshopper),
-        Turn::Place(hex(-1, 0), Bug::Beetle),
-        Turn::Pass,
-    ] {
-        board.make_move(turn);
-    }
+    let mut board = Mlp::set_up(
+        6,
+        &[
+            (hex(0, 0), Bug::Queen, Color::White),
+            (hex(1, 0), Bug::Queen, Color::Black),
+            (hex(1, 1), Bug::Spider, Color::White),
+            (hex(0, 1), Bug::Grasshopper, Color::Black),
+            (hex(-1, 0), Bug::Beetle, Color::White),
+        ],
+    );
     for depth in 0..2 {
         let (turn, _) = alphabeta(eval::<true, true, true>).find_best(&mut board, depth, None);
         assert_eq!(turn, Turn::Move(hex(0, 0), hex(0, -1)));
@@ -434,7 +434,7 @@ fn test_undo_restores_a_long_game() {
             break;
         }
         let candidates = board.candidate_moves();
-        board.make_move(candidates[i * 7 % candidates.len()]);
+        board.try_move(candidates[i * 7 % candidates.len()]).unwrap();
         hashes.push(board.hash());
         moves.push(sorted_moves(&board));
     }
@@ -463,7 +463,7 @@ fn test_neighbors_follow_moves_and_undos() {
             break;
         }
         let candidates = board.candidate_moves();
-        board.make_move(candidates[i * 7 % candidates.len()]);
+        board.try_move(candidates[i * 7 % candidates.len()]).unwrap();
         assert_neighbors(&board);
     }
     while board.ply() > 0 {
@@ -529,3 +529,4 @@ fn width(s: &str) -> u16 {
     }
     width
 }
+

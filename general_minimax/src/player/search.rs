@@ -24,6 +24,7 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
     }
     fn to_player(self, depth: u8) -> impl Player<S> {
         move |state| {
+            assert!(state.get_result().is_none(), "no move in a finished game");
             state
                 .candidate_moves()
                 .par_iter()
@@ -31,7 +32,9 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
                 .map_init(
                     || state.clone(), // one clone per worker
                     |state, game_move| {
-                        state.make_move(game_move);
+                        // SAFETY: the game isn't over, and `undo` returns each worker's clone to
+                        // the state the candidate came from.
+                        unsafe { state.make_move(game_move) };
                         let result = self(state, depth);
                         state.undo();
                         (game_move, result)
@@ -85,6 +88,7 @@ pub trait ABSearch<S: GameState>:
         first: Option<S::Choice>,
         deadline: Option<Instant>,
     ) -> Option<(S::Choice, Score)> {
+        assert!(state.get_result().is_none(), "no move in a finished game");
         let moves = state.candidate_moves().to_front(first);
         let mut best_move = moves[0];
 
@@ -92,7 +96,8 @@ pub trait ABSearch<S: GameState>:
         let beta = Score::INFINITY;
 
         for game_move in moves {
-            state.make_move(game_move);
+            // SAFETY: the game isn't over, and `undo` restores the state the candidates came from.
+            unsafe { state.make_move(game_move) };
             let score = self(state, depth, -beta, -alpha, deadline);
             state.undo();
             let score = -score?;
@@ -176,7 +181,9 @@ pub fn alphabeta<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
 
         let mut best = Score::NEG_INFINITY;
         for game_move in state.candidate_moves() {
-            state.make_move(game_move);
+            // SAFETY: a finished game returned above, and `undo` restores the state the
+            // candidates came from.
+            unsafe { state.make_move(game_move) };
             let score = recursive(state, depth - 1, -beta, -alpha, deadline, eval);
             state.undo();
             let score = -score?;
@@ -250,7 +257,9 @@ pub fn alphabeta_tt_sized<S: GameState>(eval: impl Evaluation<S>, bits: u8) -> i
 
             // Not found means a hash collision handed over another position's move.
             for game_move in state.candidate_moves().to_front(best_move) {
-                state.make_move(game_move);
+                // SAFETY: a finished game returned above, and `undo` restores the state the
+                // candidates came from.
+                unsafe { state.make_move(game_move) };
                 let score = self.search(state, depth - 1, -beta, -alpha, deadline);
                 state.undo();
                 // Returns before any `store`, so an aborted search leaves the table alone.
@@ -327,7 +336,9 @@ pub fn minimax<S: GameState>(eval: impl Evaluation<S> + Sync) -> impl Search<S> 
             .map_init(
                 || state.clone(),
                 |state, game_move| {
-                    state.make_move(game_move);
+                    // SAFETY: a finished game returned above, and `undo` returns each worker's
+                    // clone to the state the candidate came from.
+                    unsafe { state.make_move(game_move) };
                     let result = recursive(state, depth - 1, eval);
                     state.undo();
                     result

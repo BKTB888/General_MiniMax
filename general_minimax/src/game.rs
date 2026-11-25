@@ -31,7 +31,12 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
     loop {
         for player in players.iter_mut() {
             let choice = player(&state);
-            state.make_move(choice);
+            state.try_move(choice).unwrap_or_else(|_| {
+                panic!(
+                    "player {} chose an illegal move {choice}",
+                    state.current_player()
+                )
+            });
             if PRINT_BOARD {
                 println!("{i}:\n{state}");
                 i += 1;

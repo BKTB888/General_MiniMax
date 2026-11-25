@@ -78,25 +78,19 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
     const NUM_P: u8 = NUM_P;
     const TT_BITS: u8 = 16;
 
-    fn make_move(&mut self, choice: Self::Choice) {
-        if self.result.is_none() {
-            let col = choice as usize;
-            let row = self.choices[col] as usize;
-            self.cells[col][row] = Some(self.player);
-            self.choices[col] += 1;
+    unsafe fn make_move(&mut self, choice: Self::Choice) {
+        debug_assert!(self.result.is_none() && self.is_valid(choice));
+        let col = choice as usize;
+        let row = self.choices[col] as usize;
+        self.cells[col][row] = Some(self.player);
+        self.choices[col] += 1;
 
-            self.result = self.check_result(col);
+        self.result = self.check_result(col);
 
-            self.hash ^= zobrist_cell_key(col as u64, row as u64, self.player as u64);
+        self.hash ^= zobrist_cell_key(col as u64, row as u64, self.player as u64);
 
-            self.player = (self.player + 1) % NUM_P;
-            self.move_stack.push(choice);
-        } else {
-            panic!(
-                "Game is over, but player {} tried to make a move {choice}.",
-                self.player
-            );
-        }
+        self.player = (self.player + 1) % NUM_P;
+        self.move_stack.push(choice);
     }
 
     fn get_result(&self) -> Option<GameResult> {
@@ -104,13 +98,11 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
     }
 
     fn candidate_moves(&self) -> Self::Moves {
-        (0..M)
-            .filter(|&choice| self.choices[choice as usize] != N)
-            .collect()
+        (0..M).filter(|&choice| self.is_valid(choice)).collect()
     }
 
     fn is_valid(&self, choice: Self::Choice) -> bool {
-        self.candidate_moves().contains(&choice)
+        choice < M && self.choices[choice as usize] != N
     }
 
     fn current_player(&self) -> u8 {
@@ -197,7 +189,7 @@ mod tests {
         moves: &[u8],
     ) {
         for &m in moves {
-            state.make_move(m);
+            state.try_move(m).unwrap();
         }
     }
 
@@ -340,7 +332,7 @@ mod tests {
         let mut state = TinyNoWin::default();
         // Fill all 9 cells in an order that never produces 5 in a row (impossible on 3×3)
         for col in [0u8, 1, 2, 0, 1, 2, 0, 1, 2] {
-            state.make_move(col);
+            state.try_move(col).unwrap();
         }
         assert_eq!(state.get_result(), Some(GameResult::Draw));
     }
@@ -389,7 +381,7 @@ mod tests {
     fn test_zobrist_changes_on_move() {
         let s0 = C4::default();
         let mut s1 = s0.clone();
-        s1.make_move(3);
+        s1.try_move(3).unwrap();
         assert_ne!(s0.hash, s1.hash);
     }
 
@@ -415,9 +407,9 @@ mod tests {
     #[test]
     fn test_zobrist_distinct_for_distinct_positions() {
         let mut a = C4::default();
-        a.make_move(0);
+        a.try_move(0).unwrap();
         let mut b = C4::default();
-        b.make_move(1);
+        b.try_move(1).unwrap();
         assert_ne!(a.hash, b.hash);
     }
 
@@ -449,7 +441,7 @@ mod tests {
     fn test_undo_single_move_restores_default() {
         let original = C4::default();
         let mut s = C4::default();
-        s.make_move(3);
+        s.try_move(3).unwrap();
         s.undo();
         assert_states_eq(&s, &original);
     }
@@ -459,7 +451,7 @@ mod tests {
         let original = C4::default();
         for col in 0..7u8 {
             let mut s = C4::default();
-            s.make_move(col);
+            s.try_move(col).unwrap();
             s.undo();
             assert_states_eq(&s, &original);
         }
@@ -470,7 +462,7 @@ mod tests {
         let mut s = C4::default();
         make_moves(&mut s, &[0, 6, 1, 6, 2, 6]);
         let snapshot = s.clone();
-        s.make_move(3); // p0 wins horizontally
+        s.try_move(3).unwrap(); // p0 wins horizontally
         assert_eq!(s.get_result(), Some(GameResult::Player(0)));
         s.undo();
         assert_states_eq(&s, &snapshot);
@@ -483,7 +475,7 @@ mod tests {
         let mut s = C4::default();
         let moves: [u8; 8] = [0, 1, 0, 1, 2, 3, 4, 5];
         for &m in &moves {
-            s.make_move(m);
+            s.try_move(m).unwrap();
         }
         for _ in &moves {
             s.undo();
@@ -499,14 +491,14 @@ mod tests {
         let original = C4::default();
         let mut s = C4::default();
 
-        s.make_move(2); // outer A
+        s.try_move(2).unwrap(); // outer A
         let after_outer = s.clone();
 
-        s.make_move(3);
+        s.try_move(3).unwrap();
         s.undo(); // inner B
         assert_states_eq(&s, &after_outer);
 
-        s.make_move(4);
+        s.try_move(4).unwrap();
         s.undo(); // inner C
         assert_states_eq(&s, &after_outer);
 
@@ -519,7 +511,7 @@ mod tests {
         let original = C4::default();
         let mut s = C4::default();
         for _ in 0..10 {
-            s.make_move(0);
+            s.try_move(0).unwrap();
             s.undo();
             assert_states_eq(&s, &original);
         }
@@ -531,7 +523,7 @@ mod tests {
         let original = C4::default();
         let mut s = C4::default();
         for _ in 0..6 {
-            s.make_move(0);
+            s.try_move(0).unwrap();
         }
         for _ in 0..6 {
             s.undo();
@@ -544,7 +536,7 @@ mod tests {
         // After a single move, current player is p1; undo must restore to p0.
         let mut s = C4::default();
         assert_eq!(s.current_player(), 0);
-        s.make_move(3);
+        s.try_move(3).unwrap();
         assert_eq!(s.current_player(), 1);
         s.undo();
         assert_eq!(s.current_player(), 0);
@@ -555,9 +547,9 @@ mod tests {
         // 3-player: 0 → 1 → 2 → 0. Undo from p0 must wrap back to p2.
         type C3P = ConnectKState<6, 7, 4, 3>;
         let mut s = C3P::default();
-        s.make_move(0); // p0
-        s.make_move(1); // p1
-        s.make_move(2); // p2
+        s.try_move(0).unwrap(); // p0
+        s.try_move(1).unwrap(); // p1
+        s.try_move(2).unwrap(); // p2
         assert_eq!(s.current_player(), 0);
         s.undo();
         assert_eq!(s.current_player(), 2);
@@ -571,7 +563,7 @@ mod tests {
     fn test_undo_zobrist_round_trip() {
         let mut s = C4::default();
         let h0 = s.hash;
-        s.make_move(3);
+        s.try_move(3).unwrap();
         assert_ne!(s.hash, h0);
         s.undo();
         assert_eq!(s.hash, h0);
@@ -583,7 +575,7 @@ mod tests {
         let h0 = s.hash;
         let moves: [u8; 10] = [0, 1, 2, 3, 4, 5, 6, 0, 1, 2];
         for &m in &moves {
-            s.make_move(m);
+            s.try_move(m).unwrap();
         }
         for _ in &moves {
             s.undo();

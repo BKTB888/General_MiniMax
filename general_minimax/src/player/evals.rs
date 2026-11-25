@@ -11,12 +11,15 @@ pub trait Evaluation<S: GameState>: Fn(&S) -> Score + Send {
         Self: Sized,
     {
         move |state: &S| {
+            assert!(state.get_result().is_none(), "no move in a finished game");
             state
                 .candidate_moves()
                 .into_iter()
                 .map(|game_move| {
                     let mut state = state.clone();
-                    state.make_move(game_move);
+                    // SAFETY: the game isn't over, and `state` is a fresh clone of the one the
+                    // candidate came from.
+                    unsafe { state.make_move(game_move) };
                     (game_move, self(&state))
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))

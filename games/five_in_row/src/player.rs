@@ -35,10 +35,9 @@ pub fn human_five_in_row(state: &FiveInRowState) -> MapCoord {
 
                 let coord = Coordinate(board_row, board_col);
 
-                if state.is_valid(coord) {
-                    // The board is drawn again only on the next turn, after the opponent's move.
-                    let mut next = state.clone();
-                    next.make_move(coord);
+                // The board is drawn again only on the next turn, after the opponent's move.
+                let mut next = state.clone();
+                if next.try_move(coord).is_ok() {
                     draw(&next, "Waiting for the other player...");
                     break coord;
                 }

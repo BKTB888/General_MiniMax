@@ -86,7 +86,7 @@ impl Budget {
 fn play(mut state: S, mut players: [Player; 2]) -> Option<u8> {
     for _ in 0..MAX_PLIES {
         let choice = players[state.current_player() as usize](&state);
-        state.make_move(choice);
+        state.try_move(choice).unwrap();
         if let Some(GameResult::Player(winner)) = state.get_result() {
             return Some(winner);
         }

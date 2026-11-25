@@ -137,6 +137,30 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
         (bug, prev.bug_num(), color)
     }
 
+    /// Puts the next unplaced `bug` of `color` on top of `hex`.
+    fn place(&mut self, hex: Hex, bug: Bug, color: Color) {
+        let remaining = &mut self.remaining[color as usize][bug as usize];
+        // Numbered from 1 in the order placed.
+        let bug_num = Self::COUNTS[bug as usize] - *remaining + 1;
+        *remaining -= 1;
+        self.insert(hex, bug, bug_num, color);
+    }
+
+    /// The position after `turn_num` turns with `pieces` on the board, bottom first where they
+    /// stack. Each color holds the pieces it hasn't placed. A game must be able to reach it.
+    #[cfg(test)]
+    fn set_up(turn_num: u32, pieces: &[(Hex, Bug, Color)]) -> Self {
+        let mut state = Self::default();
+        for &(hex, bug, color) in pieces {
+            state.place(hex, bug, color);
+        }
+        state.turn_num = turn_num;
+        if !turn_num.is_multiple_of(2) {
+            state.zobrist_hash ^= TO_MOVE_KEY;
+        }
+        state
+    }
+
     /// Flips `hex` in its neighbors' masks, for when it fills or empties.
     fn toggle_neighbors(&mut self, hex: Hex) {
         for (i, adj) in adjacent(hex).into_iter().enumerate() {
@@ -701,14 +725,9 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool> GameState
     const NUM_P: u8 = 2;
     const TT_BITS: u8 = 20;
 
-    fn make_move(&mut self, turn: Turn) {
+    unsafe fn make_move(&mut self, turn: Turn) {
         match turn {
-            Turn::Place(hex, bug) => {
-                // Numbered from 1 in the order placed.
-                let bug_num = Self::COUNTS[bug as usize] - self.get_remaining()[bug as usize] + 1;
-                self.insert(hex, bug, bug_num, self.to_move());
-                self.mut_remaining()[bug as usize] -= 1;
-            }
+            Turn::Place(hex, bug) => self.place(hex, bug, self.to_move()),
             Turn::Move(start, end) => {
                 let (bug, bug_num, color) = self.remove(start);
                 self.insert(end, bug, bug_num, color);

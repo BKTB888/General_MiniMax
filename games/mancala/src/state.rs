@@ -66,7 +66,7 @@ impl GameState for MancalaState {
     const NUM_P: u8 = 2;
     const TT_BITS: u8 = 16;
 
-    fn make_move(&mut self, mut choice: Self::Choice) {
+    unsafe fn make_move(&mut self, mut choice: Self::Choice) {
         self.board_stack.push(self.board);
         loop {
             let mut hand = self.board[choice as usize];
@@ -103,7 +103,7 @@ impl GameState for MancalaState {
     }
 
     fn is_valid(&self, choice: Self::Choice) -> bool {
-        self.candidate_moves().contains(&choice)
+        Self::get_side_idxs(self.player).contains(&choice) && self.board[choice as usize] != 0
     }
 
     fn current_player(&self) -> u8 {

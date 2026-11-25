@@ -34,7 +34,7 @@ impl From<Vec<MapCoord>> for FiveInRowState {
     fn from(coords: Vec<MapCoord>) -> Self {
         let mut result = Self::default();
         coords.into_iter().for_each(|coord| {
-            result.make_move(coord);
+            result.try_move(coord).unwrap();
         });
 
         result
@@ -50,19 +50,13 @@ impl GameState for FiveInRowState {
     // long.
     const TT_BITS: u8 = 22;
 
-    fn make_move(&mut self, coord: Self::Choice) {
-        if self.result.is_none() {
-            let five = self.cells.place(coord, self.player);
-            self.hash ^= zobrist_cell_key(coord, self.player);
-            self.result = five.then_some(GameResult::Player(self.player));
+    unsafe fn make_move(&mut self, coord: Self::Choice) {
+        debug_assert!(self.result.is_none() && self.is_valid(coord));
+        let five = self.cells.place(coord, self.player);
+        self.hash ^= zobrist_cell_key(coord, self.player);
+        self.result = five.then_some(GameResult::Player(self.player));
 
-            self.player ^= 1;
-        } else {
-            panic!(
-                "Game is over, but player {} tried to make a move {coord}.",
-                self.player
-            );
-        }
+        self.player ^= 1;
     }
 
     //If none, there is no result
@@ -175,18 +169,18 @@ mod tests {
     #[test]
     fn test_make_move_changes_player_and_cells() {
         let mut state = FiveInRowState::default();
-        state.make_move(C(0, 0));
+        state.try_move(C(0, 0)).unwrap();
         assert_eq!(state.cells.get(C(0, 0)), Some(0));
         assert_eq!(state.player, 1);
 
-        state.make_move(C(1, 0));
+        state.try_move(C(1, 0)).unwrap();
         assert_eq!(state.cells.get(C(1, 0)), Some(1));
         assert_eq!(state.player, 0);
     }
 
     fn make_moves(state: &mut FiveInRowState, moves: &[MapCoord]) {
         for &m in moves {
-            state.make_move(m);
+            state.try_move(m).unwrap();
         }
     }
 
@@ -201,7 +195,7 @@ mod tests {
     fn test_zobrist_changes_on_move() {
         let s0 = FiveInRowState::default();
         let mut s1 = s0.clone();
-        s1.make_move(C(0, 0));
+        s1.try_move(C(0, 0)).unwrap();
         assert_ne!(s0.hash, s1.hash);
     }
 
@@ -224,9 +218,9 @@ mod tests {
     #[test]
     fn test_zobrist_distinct_for_distinct_positions() {
         let mut a = FiveInRowState::default();
-        a.make_move(C(0, 0));
+        a.try_move(C(0, 0)).unwrap();
         let mut b = FiveInRowState::default();
-        b.make_move(C(1, 0));
+        b.try_move(C(1, 0)).unwrap();
         assert_ne!(a.hash, b.hash);
     }
 
@@ -244,9 +238,9 @@ mod tests {
     #[test]
     fn test_zobrist_distinct_with_negative_coords() {
         let mut a = FiveInRowState::default();
-        a.make_move(C(3, -1));
+        a.try_move(C(3, -1)).unwrap();
         let mut b = FiveInRowState::default();
-        b.make_move(C(5, -1));
+        b.try_move(C(5, -1)).unwrap();
         assert_ne!(a.hash, b.hash);
     }
 
@@ -254,7 +248,7 @@ mod tests {
     fn test_undo_single_move_restores_default() {
         let original = FiveInRowState::default();
         let mut s = FiveInRowState::default();
-        s.make_move(C(0, 0));
+        s.try_move(C(0, 0)).unwrap();
         s.undo();
         assert_states_eq(&s, &original);
     }
@@ -276,7 +270,7 @@ mod tests {
             C(3, 0),
         ];
         for &m in &moves {
-            s.make_move(m);
+            s.try_move(m).unwrap();
         }
         for _ in &moves {
             s.undo();
@@ -295,7 +289,7 @@ mod tests {
             C(0, 3), C(1, 3),
         ]);
         let snapshot = s.clone();
-        s.make_move(C(0, 4)); // p0 wins along row 0
+        s.try_move(C(0, 4)).unwrap(); // p0 wins along row 0
         assert_eq!(s.get_result(), Some(GameResult::Player(0)));
         s.undo();
         assert_eq!(s.get_result(), None);
@@ -306,12 +300,12 @@ mod tests {
     fn test_undo_nested_make_undo_pattern() {
         let original = FiveInRowState::default();
         let mut s = FiveInRowState::default();
-        s.make_move(C(0, 0));
+        s.try_move(C(0, 0)).unwrap();
         let after_outer = s.clone();
-        s.make_move(C(1, 0));
+        s.try_move(C(1, 0)).unwrap();
         s.undo();
         assert_states_eq(&s, &after_outer);
-        s.make_move(C(0, 1));
+        s.try_move(C(0, 1)).unwrap();
         s.undo();
         assert_states_eq(&s, &after_outer);
         s.undo();

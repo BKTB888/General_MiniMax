@@ -9,7 +9,7 @@ pub fn human(board: &MancalaState) -> u8 {
     println!("{board}");
     let valid_choices = board.candidate_moves();
     println!("Available choices: {valid_choices:?}");
-    let choice = loop {
+    loop {
         print!(
             "{}",
             if board.current_player() == 0 {
@@ -30,14 +30,11 @@ pub fn human(board: &MancalaState) -> u8 {
             continue;
         };
 
-        if valid_choices.contains(&choice) {
+        let mut copy = board.clone();
+        if copy.try_move(choice).is_ok() {
+            println!("Result: {copy}\n");
             break choice;
-        } else {
-            println!("Invalid choice. Please try again.");
         }
-    };
-    let mut copy = board.clone();
-    copy.make_move(choice);
-    println!("Result: {copy}\n");
-    choice
+        println!("Invalid choice. Please try again.");
+    }
 }

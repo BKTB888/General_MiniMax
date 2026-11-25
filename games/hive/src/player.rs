@@ -88,10 +88,11 @@ pub fn human<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>(
             Selection::Bug(bug) => Some(Turn::Place(hex, bug)),
             Selection::Nothing => None,
         };
-        if let Some(turn) = turn.filter(|turn| moves.contains(turn)) {
-            // The board is drawn again only on the next turn, after the opponent's move.
-            let mut next = state.clone();
-            next.make_move(turn);
+        // The board is drawn again only on the next turn, after the opponent's move.
+        let mut next = state.clone();
+        if let Some(turn) = turn
+            && next.try_move(turn).is_ok()
+        {
             draw(&next, me, &[], Selection::Nothing, "Waiting for the other player...");
             break turn;
         }
