@@ -11,13 +11,26 @@ use connect_k::state::ConnectKState;
 use general_minimax::{
     player::{
         evals::{Score, stupid_eval},
-        search::{ABSearch, alphabeta, alphabeta_tt, alphabeta_tt_sized},
+        search::{ABSearch, alphabeta, alphabeta_tt, alphabeta_tt_sized, minimax},
     },
     state::GameState,
     utils::position,
 };
 
 type Connect4 = ConnectKState<7, 6>;
+
+/// The root value, not the move: equal values may lead the two to different moves.
+#[test]
+fn alphabeta_finds_the_same_as_minimax() {
+    let eval = |s: &Connect4| (s.hash() % 1000) as Score;
+    let (plain, pruned) = (minimax(eval), alphabeta(eval));
+    for seed in 0..50 {
+        let mut state: Connect4 = position(seed, seed as u32 % 20);
+        let expected = plain(&mut state, 4);
+        let found = pruned(&mut state, 4, Score::NEG_INFINITY, Score::INFINITY, None);
+        assert_eq!(found, Some(expected), "seed {seed}");
+    }
+}
 
 #[test]
 fn tt_finds_the_same_as_plain() {

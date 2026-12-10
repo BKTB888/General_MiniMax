@@ -38,16 +38,17 @@ Here the generation is `GameState::ply`, which grows every move rather than ever
 worth is `depth - age` in plies. Stockfish's weight (about 4 per ply for us) made
 `alphabeta-tt:12` take 47 ms instead of 25: in Connect 4 the last search's deep entries are
 what the next search reuses most. Letting any newer entry beat any older one was worse still
-(54 ms). Details come from reading Stockfish's `tt.cpp` and change between versions. Both
-Stockfish and Rapfi (a gomoku engine, `dhbloo/rapfi`) refresh an entry's generation when a
-probe finds it; this table doesn't.
+(54 ms). Details come from reading Stockfish's `tt.cpp` and change between versions; the
+thesis cites Stockfish 19 (`sf_19`, commit `edb0d9d`). Its probe doesn't refresh a found
+entry's generation, though older versions did. Rapfi (a gomoku engine, `dhbloo/rapfi`)
+refreshes it; this table doesn't.
 
 ## Ideas for speeding up the search
 
 - Stockfish's same-position rule: keep a deeper old result instead of always overwriting the
   position's own slot. Rapfi overwrites only with an exact bound or a depth at most 2 plies
   shallower.
-- Refresh an entry's generation when a probe finds it, as Stockfish and Rapfi do.
+- Refresh an entry's generation when a probe finds it, as Rapfi and Stockfish before 19 do.
 - Rapfi's layout: 12-byte entries with a 32-bit key, 5 to a 64-byte bucket. That holds about
   twice as many positions per MB as 24-byte slots, and a probe reads one cache line.
 - A compact tag per slot in its own array, like hashbrown's control bytes, so a miss reads a
