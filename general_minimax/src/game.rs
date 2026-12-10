@@ -7,6 +7,7 @@ use rayon::{iter::ParallelIterator, prelude::IntoParallelIterator};
 
 use crate::{
     AS_USIZE,
+    counters::{self, Counts},
     player::players::{Player, PlayerCreator},
     result::GameResult,
     state::GameState,
@@ -89,38 +90,41 @@ pub fn play_multiple<S: GameState>(
     // Players are made and used inside one thread, so they never need to be `Send`.
     let play_game = |game| {
         let mut players = creators.each_ref().map(|creator| creator(game));
-        play(start.clone(), &mut players, max_plies)
+        let result = play(start.clone(), &mut players, max_plies);
+        // The counters are per thread, and a game runs on one.
+        (result, counters::take())
     };
 
     let now = Instant::now();
-    let results = if parallel {
+    let (results, counts) = if parallel {
         (0..num_games)
             .into_par_iter()
             .map(play_game)
-            .fold(BTreeMap::new, count)
-            .reduce(BTreeMap::new, |mut counts, other| {
+            .fold(Tally::default, count)
+            .reduce(Tally::default, |(mut results, counts), (other, other_counts)| {
                 for (result, n) in other {
-                    *counts.entry(result).or_default() += n;
+                    *results.entry(result).or_default() += n;
                 }
-                counts
+                (results, counts + other_counts)
             })
     } else {
-        (0..num_games).map(play_game).fold(BTreeMap::new(), count)
+        (0..num_games).map(play_game).fold(Tally::default(), count)
     };
 
     Stats {
         results,
         elapsed: now.elapsed(),
         num_games,
+        counts,
     }
 }
 
-fn count(
-    mut counts: BTreeMap<Option<GameResult>, u32>,
-    result: Option<GameResult>,
-) -> BTreeMap<Option<GameResult>, u32> {
-    *counts.entry(result).or_default() += 1;
-    counts
+/// How many games ended with each result, and the counts of all of them.
+type Tally = (BTreeMap<Option<GameResult>, u32>, Counts);
+
+fn count((mut results, counts): Tally, (result, game_counts): (Option<GameResult>, Counts)) -> Tally {
+    *results.entry(result).or_default() += 1;
+    (results, counts + game_counts)
 }
 
 pub struct Stats {
@@ -128,6 +132,8 @@ pub struct Stats {
     results: BTreeMap<Option<GameResult>, u32>,
     elapsed: Duration,
     num_games: u32,
+    /// Summed over the games, all zero unless the searches count.
+    counts: Counts,
 }
 
 impl Stats {
@@ -141,6 +147,14 @@ impl Stats {
                 "{name}: {:.2}%",
                 (count as f64 / self.num_games as f64) * 100.0
             )
+        }
+
+        // Zero unless the searches count.
+        if self.counts.nodes > 0 {
+            let games = u64::from(self.num_games);
+            let Counts { nodes, tt_cutoffs } = self.counts;
+            println!("Nodes: {nodes} ({} / game)", nodes / games);
+            println!("Table cutoffs: {tt_cutoffs} ({} / game)", tt_cutoffs / games);
         }
 
         println!("Time / game: {:.2?}", self.elapsed / self.num_games);

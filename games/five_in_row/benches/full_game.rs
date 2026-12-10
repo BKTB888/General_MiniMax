@@ -49,7 +49,7 @@ fn table_game(c: &mut Criterion) {
                 play_multiple(
                     &start,
                     depths.map(|depth| {
-                        PlayerKind::AlphabetaTT(depth).to_player_creator(eval, human_five_in_row)
+                        PlayerKind::AlphabetaTT(depth).to_player_creator(eval, human_five_in_row, false)
                     }),
                     1,
                     false,

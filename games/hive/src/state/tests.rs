@@ -376,11 +376,11 @@ fn test_finds_winning_move() {
         ],
     );
     for depth in 0..3 {
-        let (turn, score) = alphabeta(stupid_eval::<Mlp>).find_best(&mut board, depth, None);
+        let (turn, score) = alphabeta::<_, false>(stupid_eval::<Mlp>).find_best(&mut board, depth, None);
         assert_eq!(turn, Turn::Move(hex(-1, 1), hex(2, 1)));
         assert_eq!(score, f32::INFINITY);
 
-        let (turn, score) = alphabeta(eval::<true, true, true>).find_best(&mut board, depth, None);
+        let (turn, score) = alphabeta::<_, false>(eval::<true, true, true>).find_best(&mut board, depth, None);
         assert_eq!(turn, Turn::Move(hex(-1, 1), hex(2, 1)));
         assert_eq!(score, f32::INFINITY);
     }
@@ -401,7 +401,7 @@ fn test_finds_queen_escape() {
         ],
     );
     for depth in 0..2 {
-        let (turn, _) = alphabeta(eval::<true, true, true>).find_best(&mut board, depth, None);
+        let (turn, _) = alphabeta::<_, false>(eval::<true, true, true>).find_best(&mut board, depth, None);
         assert_eq!(turn, Turn::Move(hex(0, 0), hex(0, -1)));
     }
 }

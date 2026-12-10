@@ -7,6 +7,7 @@ use std::{
 use rayon::{iter::ParallelIterator, prelude::IntoParallelRefIterator};
 
 use crate::{
+    counters,
     player::{
         evals::{Evaluation, Score},
         players::Player,
@@ -25,7 +26,7 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
     fn to_player(self, depth: u8) -> impl Player<S> {
         move |state| {
             assert!(state.get_result().is_none(), "no move in a finished game");
-            state
+            let ((game_move, _), counts) = state
                 .candidate_moves()
                 .par_iter()
                 .copied()
@@ -35,14 +36,18 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
                         // SAFETY: the game isn't over, and `undo` returns each worker's clone to
                         // the state the candidate came from.
                         unsafe { state.make_move(game_move) };
-                        let result = self(state, depth);
+                        // The search may run on another thread, so its counts come back with its
+                        // score. Zero if it doesn't count.
+                        let (result, counts) = counters::separately(|| self(state, depth));
                         state.undo();
-                        (game_move, result)
+                        ((game_move, result), counts)
                     },
                 )
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .expect("an unfinished game has a candidate")
-                .0
+                // Ties keep the earlier move, as `min_by` would.
+                .reduce_with(|a, b| (if b.0.1.total_cmp(&a.0.1).is_lt() { b.0 } else { a.0 }, a.1 + b.1))
+                .expect("an unfinished game has a candidate");
+            counters::add(counts);
+            game_move
         }
     }
 }
@@ -157,8 +162,9 @@ impl<S: GameState, F> ABSearch<S> for F where
 {
 }
 
-pub fn alphabeta<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
-    fn recursive<S: GameState>(
+/// Alpha-beta, counting into `counters` if `COUNT`.
+pub fn alphabeta<S: GameState, const COUNT: bool>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
+    fn recursive<S: GameState, const COUNT: bool>(
         state: &mut S,
         depth: u8,
         mut alpha: Score,
@@ -166,6 +172,9 @@ pub fn alphabeta<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
         deadline: Option<Instant>,
         eval: &impl Evaluation<S>,
     ) -> Option<Score> {
+        if COUNT {
+            counters::node();
+        }
         if let Some(result) = state.get_result() {
             return Some(result.score_for(state.current_player()));
         }
@@ -184,7 +193,7 @@ pub fn alphabeta<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
             // SAFETY: a finished game returned above, and `undo` restores the state the
             // candidates came from.
             unsafe { state.make_move(game_move) };
-            let score = recursive(state, depth - 1, -beta, -alpha, deadline, eval);
+            let score = recursive::<S, COUNT>(state, depth - 1, -beta, -alpha, deadline, eval);
             state.undo();
             let score = -score?;
             best = best.max(score);
@@ -197,22 +206,27 @@ pub fn alphabeta<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
         Some(best)
     }
 
-    move |state, depth, alpha, beta, deadline| recursive(state, depth, alpha, beta, deadline, &eval)
+    move |state, depth, alpha, beta, deadline| {
+        recursive::<S, COUNT>(state, depth, alpha, beta, deadline, &eval)
+    }
 }
 
 /// Alpha-beta with a transposition table of `1 << S::TT_BITS` entries, kept across every
-/// search the returned closure runs.
-pub fn alphabeta_tt<S: GameState>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
-    alphabeta_tt_sized(eval, S::TT_BITS)
+/// search the returned closure runs. Counts into `counters` if `COUNT`.
+pub fn alphabeta_tt<S: GameState, const COUNT: bool>(eval: impl Evaluation<S>) -> impl ABSearch<S> {
+    alphabeta_tt_sized::<S, COUNT>(eval, S::TT_BITS)
 }
 
 /// `alphabeta_tt` with a table of `1 << bits` entries instead, with `bits` at least 2.
-pub fn alphabeta_tt_sized<S: GameState>(eval: impl Evaluation<S>, bits: u8) -> impl ABSearch<S> {
-    struct SearchState<S: GameState, E> {
+pub fn alphabeta_tt_sized<S: GameState, const COUNT: bool>(
+    eval: impl Evaluation<S>,
+    bits: u8,
+) -> impl ABSearch<S> {
+    struct SearchState<S: GameState, E, const COUNT: bool> {
         eval: E,
         table: TTable<S::Choice>,
     }
-    impl<S: GameState, E: Evaluation<S>> SearchState<S, E> {
+    impl<S: GameState, E: Evaluation<S>, const COUNT: bool> SearchState<S, E, COUNT> {
         fn search(
             &mut self,
             state: &mut S,
@@ -221,6 +235,9 @@ pub fn alphabeta_tt_sized<S: GameState>(eval: impl Evaluation<S>, bits: u8) -> i
             beta: Score,
             deadline: Option<Instant>,
         ) -> Option<Score> {
+            if COUNT {
+                counters::node();
+            }
             if let Some(result) = state.get_result() {
                 return Some(result.score_for(state.current_player()));
             }
@@ -247,6 +264,9 @@ pub fn alphabeta_tt_sized<S: GameState>(eval: impl Evaluation<S>, bits: u8) -> i
                     TTBound::Upper => entry.value <= alpha,
                 };
                 if cutoff {
+                    if COUNT {
+                        counters::tt_cutoff();
+                    }
                     return Some(entry.value);
                 }
             }
@@ -282,7 +302,7 @@ pub fn alphabeta_tt_sized<S: GameState>(eval: impl Evaluation<S>, bits: u8) -> i
     }
 
     // The search is `Fn`, so storing into the table needs a `RefCell`.
-    let search = RefCell::new(SearchState {
+    let search = RefCell::new(SearchState::<S, _, COUNT> {
         eval,
         table: TTable::new(bits),
     });
@@ -315,12 +335,18 @@ fn next_depth_time(prev: Duration, last: Duration) -> Duration {
     Duration::from_nanos(nanos.try_into().unwrap_or(u64::MAX))
 }
 
-pub fn minimax<S: GameState>(eval: impl Evaluation<S> + Sync) -> impl Search<S> {
-    fn recursive<S: GameState>(
+/// Minimax, counting into `counters` if `COUNT`.
+pub fn minimax<S: GameState, const COUNT: bool>(
+    eval: impl Evaluation<S> + Sync,
+) -> impl Search<S> {
+    fn recursive<S: GameState, const COUNT: bool>(
         state: &mut S,
         depth: u8,
         eval: &(impl Evaluation<S> + Sync),
     ) -> Score {
+        if COUNT {
+            counters::node();
+        }
         if let Some(result) = state.get_result() {
             return result.score_for(state.current_player());
         }
@@ -329,24 +355,49 @@ pub fn minimax<S: GameState>(eval: impl Evaluation<S> + Sync) -> impl Search<S> 
             return eval(state);
         }
 
-        -state
+        // Its own copy, since carrying the counts through the reduction slows the plain search
+        // down by about 10%.
+        if !COUNT {
+            return -state
+                .candidate_moves()
+                .par_iter()
+                .copied()
+                .map_init(
+                    || state.clone(),
+                    |state, game_move| {
+                        // SAFETY: a finished game returned above, and `undo` returns each
+                        // worker's clone to the state the candidate came from.
+                        unsafe { state.make_move(game_move) };
+                        let result = recursive::<S, COUNT>(state, depth - 1, eval);
+                        state.undo();
+                        result
+                    },
+                )
+                .min_by(|a, b| a.total_cmp(b))
+                .expect("an unfinished game has a candidate");
+        }
+
+        let (best, counts) = state
             .candidate_moves()
             .par_iter()
             .copied()
             .map_init(
                 || state.clone(),
                 |state, game_move| {
-                    // SAFETY: a finished game returned above, and `undo` returns each worker's
-                    // clone to the state the candidate came from.
+                    // SAFETY: as above.
                     unsafe { state.make_move(game_move) };
-                    let result = recursive(state, depth - 1, eval);
+                    // A child may run on another thread, so its counts come back with its score.
+                    let scored =
+                        counters::separately(|| recursive::<S, COUNT>(state, depth - 1, eval));
                     state.undo();
-                    result
+                    scored
                 },
             )
-            .min_by(|a, b| a.total_cmp(b))
-            .expect("an unfinished game has a candidate")
+            .reduce_with(|a, b| (if b.0.total_cmp(&a.0).is_lt() { b.0 } else { a.0 }, a.1 + b.1))
+            .expect("an unfinished game has a candidate");
+        counters::add(counts);
+        -best
     }
 
-    move |state: &mut S, depth| recursive(state, depth, &eval)
+    move |state: &mut S, depth| recursive::<S, COUNT>(state, depth, &eval)
 }

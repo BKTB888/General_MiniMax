@@ -23,7 +23,7 @@ type Connect4 = ConnectKState<7, 6>;
 #[test]
 fn alphabeta_finds_the_same_as_minimax() {
     let eval = |s: &Connect4| (s.hash() % 1000) as Score;
-    let (plain, pruned) = (minimax(eval), alphabeta(eval));
+    let (plain, pruned) = (minimax::<_, false>(eval), alphabeta::<_, false>(eval));
     for seed in 0..50 {
         let mut state: Connect4 = position(seed, seed as u32 % 20);
         let expected = plain(&mut state, 4);
@@ -48,12 +48,12 @@ fn tiny_tt_finds_the_same_as_plain() {
 fn assert_tt_finds_the_same_as_plain(bits: u8) {
     // Varied leaf values, so the table holds real bounds rather than all zeros.
     let eval = |s: &Connect4| (s.hash() % 1000) as Score;
-    let plain = alphabeta(eval);
+    let plain = alphabeta::<_, false>(eval);
     for seed in 0..50 {
         let mut state: Connect4 = position(seed, seed as u32 % 20);
         let expected = plain.find_best(&mut state, 5, None);
         // A fresh table per seed, since one kept from an earlier seed can hold deeper results.
-        let tt = alphabeta_tt_sized(eval, bits);
+        let tt = alphabeta_tt_sized::<_, false>(eval, bits);
         assert_eq!(tt.find_best(&mut state, 5, None), expected, "seed {seed}");
     }
 }
@@ -62,7 +62,7 @@ fn assert_tt_finds_the_same_as_plain(bits: u8) {
 fn passed_deadline_aborts_and_leaves_the_state() {
     let mut state: Connect4 = position(1, 8);
     let hash = state.hash();
-    let tt = alphabeta_tt(stupid_eval);
+    let tt = alphabeta_tt::<_, false>(stupid_eval);
     assert_eq!(tt.find_best_until(&mut state, 5, None, Some(Instant::now())), None);
     assert_eq!(state.hash(), hash);
 }

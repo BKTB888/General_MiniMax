@@ -55,26 +55,40 @@ impl FromStr for PlayerKind {
 
 impl PlayerKind {
     /// Returns a creator that makes this kind of player for a given game index. `eval` and `human`
-    /// are the game's own.
+    /// are the game's own. With `count`, the alpha-beta searches count into `counters`.
     pub fn to_player_creator<S: GameState + 'static>(
         self,
         eval: impl Evaluation<S> + Sync + Copy + 'static,
         human: fn(&S) -> S::Choice,
+        count: bool,
     ) -> Box<dyn PlayerCreator<S>> {
+        if count {
+            self.creator::<S, true>(eval, human)
+        } else {
+            self.creator::<S, false>(eval, human)
+        }
+    }
+
+    /// `to_player_creator`, with `count` as `COUNT`.
+    fn creator<S: GameState + 'static, const COUNT: bool>(
+        self,
+        eval: impl Evaluation<S> + Sync + Copy + 'static,
+        human: fn(&S) -> S::Choice,
+    ) -> Box<dyn PlayerCreator<S>> {
+        let make_alphabeta = move || alphabeta::<S, COUNT>(eval);
+        let make_alphabeta_tt = move || alphabeta_tt::<S, COUNT>(eval);
         match self {
             PlayerKind::Human => every_game(move || human),
             PlayerKind::Randy(None) => every_game(|| randy(rng())),
             PlayerKind::Randy(Some(seed)) => Box::new(creator_from_seed(seed, randy)),
-            PlayerKind::Minimax(depth) => every_game(move || minimax(eval).to_player(depth)),
-            PlayerKind::Alphabeta(depth) => every_game(move || alphabeta(eval).to_player(depth)),
-            PlayerKind::AlphabetaTT(depth) => {
-                every_game(move || alphabeta_tt(eval).to_player(depth))
-            }
+            PlayerKind::Minimax(depth) => every_game(move || minimax::<S, COUNT>(eval).to_player(depth)),
+            PlayerKind::Alphabeta(depth) => every_game(move || make_alphabeta().to_player(depth)),
+            PlayerKind::AlphabetaTT(depth) => every_game(move || make_alphabeta_tt().to_player(depth)),
             PlayerKind::Iterative(ms) => {
-                every_game(move || alphabeta(eval).with_iterative(Duration::from_millis(ms)))
+                every_game(move || make_alphabeta().with_iterative(Duration::from_millis(ms)))
             }
             PlayerKind::IterativeTT(ms) => {
-                every_game(move || alphabeta_tt(eval).with_iterative(Duration::from_millis(ms)))
+                every_game(move || make_alphabeta_tt().with_iterative(Duration::from_millis(ms)))
             }
         }
     }

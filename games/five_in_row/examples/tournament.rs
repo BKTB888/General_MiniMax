@@ -76,8 +76,8 @@ impl Budget {
         let eval = eval.clone();
         let eval = move |state: &S| eval(state);
         match self {
-            Self::Depth(depth) => Box::new(alphabeta_tt(eval).to_player(depth)),
-            Self::Time(time) => Box::new(alphabeta_tt(eval).with_iterative(time)),
+            Self::Depth(depth) => Box::new(alphabeta_tt::<_, false>(eval).to_player(depth)),
+            Self::Time(time) => Box::new(alphabeta_tt::<_, false>(eval).with_iterative(time)),
         }
     }
 }

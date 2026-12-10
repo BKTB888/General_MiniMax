@@ -26,7 +26,7 @@ fn set<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>(
 ) {
     // Both queens are down by then, and most moves are movements.
     let mut state: HiveState<MOSQUITO, LADYBUG, PILLBUG> = position(0, 20);
-    let plain = alphabeta(eval);
+    let plain = alphabeta::<_, false>(eval);
 
     let mut group = c.benchmark_group(name);
     let depths = if deep {
@@ -44,13 +44,13 @@ fn set<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>(
             });
             group.bench_function(BenchmarkId::new("alphabeta_tt", depth), |b| {
                 // A fresh table every iteration; a kept one would already hold this search.
-                b.iter(|| alphabeta_tt(eval).find_best(&mut state, depth, None))
+                b.iter(|| alphabeta_tt::<_, false>(eval).find_best(&mut state, depth, None))
             });
         }
         group.bench_function(BenchmarkId::new("alphabeta_tt_search", depth), |b| {
             // As above, with building and dropping the table left out of the time.
             b.iter_batched_ref(
-                || alphabeta_tt(eval),
+                || alphabeta_tt::<_, false>(eval),
                 |search| search.find_best(&mut state, depth, None),
                 BatchSize::PerIteration,
             )

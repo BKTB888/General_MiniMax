@@ -72,7 +72,7 @@ fn table<S: GameState + 'static>(
             play_multiple(
                 &start,
                 std::array::from_fn(|seat| {
-                    PlayerKind::AlphabetaTT(depths[seat]).to_player_creator(eval, human)
+                    PlayerKind::AlphabetaTT(depths[seat]).to_player_creator(eval, human, false)
                 }),
                 1,
                 false,

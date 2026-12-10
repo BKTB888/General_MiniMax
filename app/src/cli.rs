@@ -38,6 +38,10 @@ pub struct Cli {
     /// Stop a game after this many plies and count it as inconclusive. No limit by default.
     #[arg(long)]
     max_plies: Option<u32>,
+    /// Count the nodes the searches visit and the table cutoffs, and print them with the
+    /// results. Counting slows the searches down.
+    #[arg(long)]
+    counters: bool,
 }
 
 /// Plays the `HiveState` whose const generics are the given bools, in order:
@@ -97,7 +101,7 @@ impl Cli {
         play_multiple(
             &S::default(),
             // `from_fn` takes its length from `NUM_P`, which generic code can't match to `kinds`'.
-            std::array::from_fn(|i| kinds[i].to_player_creator(eval, human)),
+            std::array::from_fn(|i| kinds[i].to_player_creator(eval, human, self.counters)),
             self.games,
             self.parallel,
             self.print_board.unwrap_or(false),

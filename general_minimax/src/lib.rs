@@ -9,6 +9,7 @@
 #![expect(incomplete_features)]
 
 pub mod coordinate;
+pub mod counters;
 pub mod game;
 pub mod mixers;
 pub mod player;
