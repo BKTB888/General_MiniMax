@@ -19,17 +19,28 @@ pub type Players<S> = [Box<dyn Player<S>>; AS_USIZE::<{ <S as GameState>::NUM_P 
 pub type PlayerCreators<S> = [Box<dyn PlayerCreator<S>>; AS_USIZE::<{ <S as GameState>::NUM_P }>];
 
 /// Plays one game from `state`, printing every board if `PRINT_BOARD` and the result if
-/// `PRINT_RESULT`.
+/// `PRINT_RESULT`. Gives `None` if the game is still going after `max_plies` plies.
 pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
     mut state: S,
     players: &mut Players<S>,
-) -> GameResult {
+    max_plies: Option<u32>,
+) -> Option<GameResult> {
     if PRINT_BOARD {
         println!("Start:\n{state}");
     }
-    let mut i = 1;
+    let mut ply = 0;
     loop {
         for player in players.iter_mut() {
+            if max_plies == Some(ply) {
+                if PRINT_RESULT {
+                    if !PRINT_BOARD {
+                        println!("{state}");
+                    }
+                    println!("No result after {ply} plies.");
+                }
+                return None;
+            }
+
             let choice = player(&state);
             state.try_move(choice).unwrap_or_else(|_| {
                 panic!(
@@ -37,9 +48,9 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
                     state.current_player()
                 )
             });
+            ply += 1;
             if PRINT_BOARD {
-                println!("{i}:\n{state}");
-                i += 1;
+                println!("{ply}:\n{state}");
             }
 
             if let Some(result) = state.get_result() {
@@ -50,14 +61,15 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
                     }
                     result.print();
                 }
-                return result;
+                return Some(result);
             }
         }
     }
 }
 
 /// Plays `num_games` games from `start`, each with fresh players made by `creators` from the game
-/// index, printing every board if `print_board` and each game's result if `print_result`.
+/// index, printing every board if `print_board` and each game's result if `print_result`. A game
+/// still going after `max_plies` plies is stopped and counted as inconclusive.
 pub fn play_multiple<S: GameState>(
     start: &S,
     creators: PlayerCreators<S>,
@@ -65,17 +77,19 @@ pub fn play_multiple<S: GameState>(
     parallel: bool,
     print_board: bool,
     print_result: bool,
+    max_plies: Option<u32>,
 ) -> Stats {
-    let play: fn(S, &mut Players<S>) -> GameResult = match (print_board, print_result) {
-        (false, false) => play::<S, false, false>,
-        (false, true) => play::<S, false, true>,
-        (true, false) => play::<S, true, false>,
-        (true, true) => play::<S, true, true>,
-    };
+    let play: fn(S, &mut Players<S>, Option<u32>) -> Option<GameResult> =
+        match (print_board, print_result) {
+            (false, false) => play::<S, false, false>,
+            (false, true) => play::<S, false, true>,
+            (true, false) => play::<S, true, false>,
+            (true, true) => play::<S, true, true>,
+        };
     // Players are made and used inside one thread, so they never need to be `Send`.
     let play_game = |game| {
         let mut players = creators.each_ref().map(|creator| creator(game));
-        play(start.clone(), &mut players)
+        play(start.clone(), &mut players, max_plies)
     };
 
     let now = Instant::now();
@@ -101,13 +115,17 @@ pub fn play_multiple<S: GameState>(
     }
 }
 
-fn count(mut counts: BTreeMap<GameResult, u32>, result: GameResult) -> BTreeMap<GameResult, u32> {
+fn count(
+    mut counts: BTreeMap<Option<GameResult>, u32>,
+    result: Option<GameResult>,
+) -> BTreeMap<Option<GameResult>, u32> {
     *counts.entry(result).or_default() += 1;
     counts
 }
 
 pub struct Stats {
-    results: BTreeMap<GameResult, u32>,
+    /// `None` counts the inconclusive games.
+    results: BTreeMap<Option<GameResult>, u32>,
     elapsed: Duration,
     num_games: u32,
 }
@@ -115,8 +133,12 @@ pub struct Stats {
 impl Stats {
     pub fn print(&self) {
         for (result, &count) in &self.results {
+            let name = match result {
+                Some(result) => result.to_string(),
+                None => "Inconclusive".to_string(),
+            };
             println!(
-                "{result}: {:.2}%",
+                "{name}: {:.2}%",
                 (count as f64 / self.num_games as f64) * 100.0
             )
         }

@@ -41,6 +41,7 @@ fn random<S: GameState + 'static>(c: &mut Criterion, name: &str) {
                 false,
                 false,
                 false,
+                None,
             )
         })
     });
@@ -77,6 +78,7 @@ fn table<S: GameState + 'static>(
                 false,
                 false,
                 false,
+                None,
             )
         })
     });

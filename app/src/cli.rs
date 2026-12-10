@@ -35,6 +35,9 @@ pub struct Cli {
     /// Print the final board and result of every game. Defaults to true if a human plays.
     #[arg(long, num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     print_result: Option<bool>,
+    /// Stop a game after this many plies and count it as inconclusive. No limit by default.
+    #[arg(long)]
+    max_plies: Option<u32>,
 }
 
 /// Plays the `HiveState` whose const generics are the given bools, in order:
@@ -99,6 +102,7 @@ impl Cli {
             self.parallel,
             self.print_board.unwrap_or(false),
             self.print_result.unwrap_or(human_plays),
+            self.max_plies,
         )
         .print();
     }

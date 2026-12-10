@@ -27,6 +27,7 @@ fn full_game(c: &mut Criterion) {
                 false,
                 false,
                 false,
+                None,
             )
         })
     });
@@ -54,6 +55,7 @@ fn table_game(c: &mut Criterion) {
                     false,
                     false,
                     false,
+                    None,
                 )
             })
         });

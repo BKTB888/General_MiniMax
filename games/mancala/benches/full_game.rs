@@ -24,6 +24,7 @@ fn full_game(c: &mut Criterion) {
                 false,
                 false,
                 false,
+                None,
             )
         })
     });
