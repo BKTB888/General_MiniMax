@@ -7,4 +7,7 @@
 )]
 #![expect(incomplete_features)]
 
+mod evaluation;
 pub mod state;
+
+pub use evaluation::eval;

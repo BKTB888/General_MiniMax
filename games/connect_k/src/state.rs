@@ -150,6 +150,37 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> ConnectKState<N, M,
             .or(full.then_some(GameResult::Draw))
     }
 
+    /// Every live window, `K` cells in a row holding discs of one player only, as
+    /// `(owner, discs)`.
+    pub fn windows(&self) -> impl Iterator<Item = (u8, u8)> {
+        const DIRS: [Pos; 4] = [C(1, 0), C(0, 1), C(1, 1), C(1, -1)];
+        (0..M as isize)
+            .flat_map(|col| (0..N as isize).map(move |row| C(col, row)))
+            .flat_map(|start| DIRS.map(|dir| (start, dir)))
+            .filter_map(|(start, dir)| self.window(start, dir))
+    }
+
+    /// The window of `K` cells from `start` stepping by `dir`, as `(owner, discs)`. `None` if it
+    /// runs off the board, is empty, or holds discs of two players.
+    fn window(&self, start: Pos, dir: Pos) -> Option<(u8, u8)> {
+        // The cells lie on a line, so the board holds them all if it holds both ends.
+        let C(end_col, end_row) = start + dir * (K as isize - 1);
+        if !(0..M as isize).contains(&end_col) || !(0..N as isize).contains(&end_row) {
+            return None;
+        }
+        let (mut owner, mut discs) = (None, 0);
+        for k in 0..K as isize {
+            if let Some(player) = self.cell(start + dir * k) {
+                if owner.is_some_and(|owner| owner != player) {
+                    return None;
+                }
+                owner = Some(player);
+                discs += 1;
+            }
+        }
+        Some((owner?, discs))
+    }
+
     /// How many of `self.player`'s cells follow `at` in a row, stepping by `dir`.
     /// Stops at `K - 1`, the most a win needs.
     fn run(&self, mut at: Pos, dir: Pos) -> u8 {
@@ -343,6 +374,16 @@ mod tests {
         let mut state = OneRow::default();
         make_moves(&mut state, &[0, 2, 1]); // p0 fills the board with (0,0),(1,0)
         assert_eq!(state.get_result(), Some(GameResult::Player(0)));
+    }
+
+    // --- Windows ---
+
+    #[test]
+    fn test_windows_skip_mixed() {
+        type OneRow = ConnectKState<1, 3, 2>;
+        let mut state = OneRow::default();
+        make_moves(&mut state, &[0, 1]); // (0,0) is p0's, (1,0) p1's
+        assert_eq!(state.windows().collect::<Vec<_>>(), [(1, 1)]);
     }
 
     // --- Result is sticky after game ends ---

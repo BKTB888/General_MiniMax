@@ -5,7 +5,7 @@ use hive::state::HiveState;
 use general_minimax::{
     game::play_multiple,
     player::{
-        evals::{Evaluation, stupid_eval},
+        evals::Evaluation,
         player_kind::PlayerKind,
         players::human,
     },
@@ -71,7 +71,7 @@ impl Cli {
         // Const generics are fixed at compile time, so each game maps to one concrete type.
         match self.game {
             GameKind::Mancala => self.play::<MancalaState>(mancala::eval, mancala::human),
-            GameKind::Connect4 => self.play::<ConnectKState<7, 6>>(stupid_eval, human),
+            GameKind::Connect4 => self.play::<ConnectKState<7, 6>>(connect_k::eval, human),
             GameKind::FiveInRow => {
                 self.play::<FiveInRowState>(five_in_row::eval, human_five_in_row)
             }
