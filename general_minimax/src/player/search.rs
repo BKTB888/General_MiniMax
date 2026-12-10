@@ -44,7 +44,16 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
                     },
                 )
                 // Ties keep the earlier move, as `min_by` would.
-                .reduce_with(|a, b| (if b.0.1.total_cmp(&a.0.1).is_lt() { b.0 } else { a.0 }, a.1 + b.1))
+                .reduce_with(|a, b| {
+                    (
+                        if b.0.1.total_cmp(&a.0.1).is_lt() {
+                            b.0
+                        } else {
+                            a.0
+                        },
+                        a.1 + b.1,
+                    )
+                })
                 .expect("an unfinished game has a candidate");
             counters::add(counts);
             game_move
@@ -189,7 +198,7 @@ pub fn alphabeta<S: GameState, const COUNT: bool>(eval: impl Evaluation<S>) -> i
         }
 
         let mut best = Score::NEG_INFINITY;
-        for game_move in state.candidate_moves() {
+        for (i, game_move) in state.candidate_moves().into_iter().enumerate() {
             // SAFETY: a finished game returned above, and `undo` restores the state the
             // candidates came from.
             unsafe { state.make_move(game_move) };
@@ -199,6 +208,9 @@ pub fn alphabeta<S: GameState, const COUNT: bool>(eval: impl Evaluation<S>) -> i
             best = best.max(score);
             alpha = alpha.max(score);
             if score >= beta {
+                if COUNT {
+                    counters::beta_cutoff(i == 0);
+                }
                 break; // beta cutoff
             }
         }
@@ -276,7 +288,12 @@ pub fn alphabeta_tt_sized<S: GameState, const COUNT: bool>(
             let mut bound = TTBound::Upper;
 
             // Not found means a hash collision handed over another position's move.
-            for game_move in state.candidate_moves().to_front(best_move) {
+            for (i, game_move) in state
+                .candidate_moves()
+                .to_front(best_move)
+                .into_iter()
+                .enumerate()
+            {
                 // SAFETY: a finished game returned above, and `undo` restores the state the
                 // candidates came from.
                 unsafe { state.make_move(game_move) };
@@ -292,6 +309,9 @@ pub fn alphabeta_tt_sized<S: GameState, const COUNT: bool>(
                 }
                 if score >= beta {
                     bound = TTBound::Lower;
+                    if COUNT {
+                        counters::beta_cutoff(i == 0);
+                    }
                     break; // beta cutoff
                 }
             }
@@ -336,9 +356,7 @@ fn next_depth_time(prev: Duration, last: Duration) -> Duration {
 }
 
 /// Minimax, counting into `counters` if `COUNT`.
-pub fn minimax<S: GameState, const COUNT: bool>(
-    eval: impl Evaluation<S> + Sync,
-) -> impl Search<S> {
+pub fn minimax<S: GameState, const COUNT: bool>(eval: impl Evaluation<S> + Sync) -> impl Search<S> {
     fn recursive<S: GameState, const COUNT: bool>(
         state: &mut S,
         depth: u8,
@@ -393,7 +411,16 @@ pub fn minimax<S: GameState, const COUNT: bool>(
                     scored
                 },
             )
-            .reduce_with(|a, b| (if b.0.total_cmp(&a.0).is_lt() { b.0 } else { a.0 }, a.1 + b.1))
+            .reduce_with(|a, b| {
+                (
+                    if b.0.total_cmp(&a.0).is_lt() {
+                        b.0
+                    } else {
+                        a.0
+                    },
+                    a.1 + b.1,
+                )
+            })
             .expect("an unfinished game has a candidate");
         counters::add(counts);
         -best

@@ -101,12 +101,15 @@ pub fn play_multiple<S: GameState>(
             .into_par_iter()
             .map(play_game)
             .fold(Tally::default, count)
-            .reduce(Tally::default, |(mut results, counts), (other, other_counts)| {
-                for (result, n) in other {
-                    *results.entry(result).or_default() += n;
-                }
-                (results, counts + other_counts)
-            })
+            .reduce(
+                Tally::default,
+                |(mut results, counts), (other, other_counts)| {
+                    for (result, n) in other {
+                        *results.entry(result).or_default() += n;
+                    }
+                    (results, counts + other_counts)
+                },
+            )
     } else {
         (0..num_games).map(play_game).fold(Tally::default(), count)
     };
@@ -122,7 +125,10 @@ pub fn play_multiple<S: GameState>(
 /// How many games ended with each result, and the counts of all of them.
 type Tally = (BTreeMap<Option<GameResult>, u32>, Counts);
 
-fn count((mut results, counts): Tally, (result, game_counts): (Option<GameResult>, Counts)) -> Tally {
+fn count(
+    (mut results, counts): Tally,
+    (result, game_counts): (Option<GameResult>, Counts),
+) -> Tally {
     *results.entry(result).or_default() += 1;
     (results, counts + game_counts)
 }
@@ -152,9 +158,25 @@ impl Stats {
         // Zero unless the searches count.
         if self.counts.nodes > 0 {
             let games = u64::from(self.num_games);
-            let Counts { nodes, tt_cutoffs } = self.counts;
+            let Counts {
+                nodes,
+                beta_cutoffs,
+                first_move_cutoffs,
+                tt_cutoffs,
+            } = self.counts;
             println!("Nodes: {nodes} ({} / game)", nodes / games);
-            println!("Table cutoffs: {tt_cutoffs} ({} / game)", tt_cutoffs / games);
+            // Minimax doesn't cut off.
+            if beta_cutoffs > 0 {
+                println!(
+                    "Beta cutoffs: {beta_cutoffs} ({} / game), {:.1}% on the first move",
+                    beta_cutoffs / games,
+                    first_move_cutoffs as f64 / beta_cutoffs as f64 * 100.0
+                );
+            }
+            println!(
+                "Table cutoffs: {tt_cutoffs} ({} / game)",
+                tt_cutoffs / games
+            );
         }
 
         println!("Time / game: {:.2?}", self.elapsed / self.num_games);

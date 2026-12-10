@@ -1,8 +1,4 @@
-#![feature(
-    gca_const_items,
-    gca_min_const_items,
-    gca_macroless_args
-)]
+#![feature(gca_const_items, gca_min_const_items, gca_macroless_args)]
 #![expect(incomplete_features)]
 
 use std::time::Instant;
@@ -63,6 +59,9 @@ fn passed_deadline_aborts_and_leaves_the_state() {
     let mut state: Connect4 = position(1, 8);
     let hash = state.hash();
     let tt = alphabeta_tt::<_, false>(stupid_eval);
-    assert_eq!(tt.find_best_until(&mut state, 5, None, Some(Instant::now())), None);
+    assert_eq!(
+        tt.find_best_until(&mut state, 5, None, Some(Instant::now())),
+        None
+    );
     assert_eq!(state.hash(), hash);
 }

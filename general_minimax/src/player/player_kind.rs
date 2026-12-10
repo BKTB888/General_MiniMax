@@ -81,9 +81,13 @@ impl PlayerKind {
             PlayerKind::Human => every_game(move || human),
             PlayerKind::Randy(None) => every_game(|| randy(rng())),
             PlayerKind::Randy(Some(seed)) => Box::new(creator_from_seed(seed, randy)),
-            PlayerKind::Minimax(depth) => every_game(move || minimax::<S, COUNT>(eval).to_player(depth)),
+            PlayerKind::Minimax(depth) => {
+                every_game(move || minimax::<S, COUNT>(eval).to_player(depth))
+            }
             PlayerKind::Alphabeta(depth) => every_game(move || make_alphabeta().to_player(depth)),
-            PlayerKind::AlphabetaTT(depth) => every_game(move || make_alphabeta_tt().to_player(depth)),
+            PlayerKind::AlphabetaTT(depth) => {
+                every_game(move || make_alphabeta_tt().to_player(depth))
+            }
             PlayerKind::Iterative(ms) => {
                 every_game(move || make_alphabeta().with_iterative(Duration::from_millis(ms)))
             }
