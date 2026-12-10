@@ -6,6 +6,8 @@
 #![expect(incomplete_features)]
 
 use connect_k::state::ConnectKState;
+use std::hint::black_box;
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use general_minimax::{
     player::evals::stupid_eval,
@@ -21,7 +23,7 @@ fn ops(c: &mut Criterion) {
 
     let mut group = c.benchmark_group("connect4_node_ops");
     node_ops(&mut group, state.clone(), stupid_eval);
-    group.bench_function("hash", |b| b.iter(|| state.hash()));
+    group.bench_function("hash", |b| b.iter(|| black_box(&state).hash()));
     group.finish();
 }
 

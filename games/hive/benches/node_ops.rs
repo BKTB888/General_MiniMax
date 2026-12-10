@@ -1,3 +1,5 @@
+use std::hint::black_box;
+
 use criterion::{Criterion, criterion_group, criterion_main};
 use general_minimax::{
     state::GameState,
@@ -20,7 +22,7 @@ fn set<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>(
 
     let mut group = c.benchmark_group(name);
     node_ops(&mut group, state.clone(), eval);
-    group.bench_function("hash", |b| b.iter(|| state.hash()));
+    group.bench_function("hash", |b| b.iter(|| black_box(&state).hash()));
     group.finish();
 }
 

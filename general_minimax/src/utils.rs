@@ -1,4 +1,7 @@
 #[cfg(feature = "bench")]
+use std::hint::black_box;
+
+#[cfg(feature = "bench")]
 use criterion::{BenchmarkGroup, measurement::WallTime};
 
 #[cfg(feature = "bench")]
@@ -59,11 +62,15 @@ pub fn node_ops<S: GameState>(
     assert!(state.get_result().is_none(), "no move in a finished game");
     let choice = state.candidate_moves()[0];
 
-    group.bench_function("candidate_moves", |b| b.iter(|| state.candidate_moves()));
-    group.bench_function("get_result", |b| b.iter(|| state.get_result()));
+    // `black_box` hides that `state` never changes, which would let the compiler compute the
+    // result once, outside the loop.
+    group.bench_function("candidate_moves", |b| {
+        b.iter(|| black_box(&state).candidate_moves())
+    });
+    group.bench_function("get_result", |b| b.iter(|| black_box(&state).get_result()));
     // Includes dropping the clone.
-    group.bench_function("clone", |b| b.iter(|| state.clone()));
-    group.bench_function("eval", |b| b.iter(|| eval(&state)));
+    group.bench_function("clone", |b| b.iter(|| black_box(&state).clone()));
+    group.bench_function("eval", |b| b.iter(|| eval(black_box(&state))));
     // Undoing restores `state`, so every iteration plays the same move.
     group.bench_function("make_move_undo", |b| {
         b.iter(|| {
