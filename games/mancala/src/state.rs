@@ -5,7 +5,7 @@ use std::{
 
 use arrayvec::ArrayVec;
 use crossterm::style::Stylize;
-use general_minimax::{result::GameResult, state::GameState};
+use general_minimax::{mixers::Splitmix, result::GameResult, state::GameState};
 
 #[derive(Clone)]
 pub struct MancalaState {
@@ -62,7 +62,6 @@ impl Default for MancalaState {
 impl GameState for MancalaState {
     type Choice = u8;
     type Moves = ArrayVec<u8, 6>;
-    //TODO:
     const NUM_P: u8 = 2;
     const TT_BITS: u8 = 16;
 
@@ -111,7 +110,13 @@ impl GameState for MancalaState {
     }
 
     fn hash(&self) -> u64 {
-        todo!()
+        // A sowing touches many pits, so the key is mixed from the whole board on each call
+        // rather than kept up to date like a Zobrist key.
+        let low = u64::from_le_bytes(self.board[..8].try_into().unwrap());
+        let mut high = [0; 8];
+        high[..6].copy_from_slice(&self.board[8..]);
+        high[6] = u8::from(self.player);
+        (low.splitmix() ^ u64::from_le_bytes(high)).splitmix()
     }
 
     fn ply(&self) -> u32 {
@@ -140,5 +145,81 @@ impl Display for MancalaState {
                 _ => value.black(),
             })
             .try_for_each(|colored| write!(f, "{colored}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use general_minimax::player::players::{creator_from_seed, randy};
+
+    /// Landing in a store gives no extra turn.
+    #[test]
+    fn sowing_into_a_store_ends_the_move() {
+        let mut state = MancalaState::starting(3);
+        state.try_move(0).unwrap();
+        assert_eq!(state.board, [0, 4, 4, 1, 3, 3, 3, 3, 3, 3, 0, 3, 3, 3]);
+        assert_eq!(state.current_player(), 1);
+    }
+
+    /// Ending in a full pit sows that pit on, here from pit 6 and then from pit 13.
+    #[test]
+    fn sowing_continues_until_an_empty_pit() {
+        let mut state = MancalaState::default();
+        state.try_move(0).unwrap();
+        assert_eq!(state.board, [1, 8, 8, 2, 8, 8, 1, 7, 7, 7, 1, 7, 7, 0]);
+        assert_eq!(state.current_player(), 1);
+    }
+
+    #[test]
+    fn random_games_keep_the_seeds_and_undo_to_the_start() {
+        for seed in 0..20 {
+            let mut player = creator_from_seed(seed, randy)(0);
+            let mut state = MancalaState::default();
+            let mut before = Vec::new();
+            while state.get_result().is_none() {
+                before.push((state.board, state.player));
+                state.try_move(player(&state)).unwrap();
+                let seeds: u16 = state.board.iter().map(|&b| u16::from(b)).sum();
+                assert_eq!(seeds, 72, "seed {seed}");
+            }
+            while let Some(expected) = before.pop() {
+                state.undo();
+                assert_eq!((state.board, state.player), expected, "seed {seed}");
+            }
+        }
+    }
+
+    /// The stores don't count: the game ends when a side is empty, and whoever moved last wins.
+    #[test]
+    fn emptying_a_side_wins_for_the_mover() {
+        let board = [0, 0, 0, 0, 0, 0, 1, 0, 5, 5, 0, 5, 5, 5];
+        let mut state = MancalaState {
+            board,
+            player: false,
+            board_stack: Vec::new(),
+            total_balls: board.iter().map(|&b| u16::from(b)).sum(),
+        };
+        assert_eq!(state.get_result(), None);
+        state.try_move(6).unwrap();
+        assert_eq!(state.get_result(), Some(GameResult::Player(0)));
+    }
+
+    #[test]
+    fn hash_depends_on_every_pit_and_the_player() {
+        let start = MancalaState::default();
+        let mut hashes = vec![start.hash()];
+        for pit in 0..14 {
+            let mut state = start.clone();
+            state.board[pit] += 1;
+            hashes.push(state.hash());
+        }
+        let mut state = start.clone();
+        state.player = true;
+        hashes.push(state.hash());
+
+        hashes.sort();
+        hashes.dedup();
+        assert_eq!(hashes.len(), 16);
     }
 }
