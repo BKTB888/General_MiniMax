@@ -34,7 +34,10 @@ impl Mlp {
     }
 
     fn remove_loc(&mut self, (col, row): (i8, i8)) {
-        self.remove(hex(col, row));
+        let hex = hex(col, row);
+        assert!(self.occupied(hex), "nothing to remove at {:?}", (col, row));
+        // SAFETY: checked just above.
+        unsafe { self.remove(hex) };
     }
 
     fn fill_board(&mut self, locs: &[(i8, i8)], bug: Bug) {

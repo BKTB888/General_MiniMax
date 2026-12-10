@@ -18,6 +18,8 @@ pub trait GameState: Default + Display + Clone + Send + Sync {
     /// before the move it took back.
     unsafe fn make_move(&mut self, choice: Self::Choice);
     fn get_result(&self) -> Option<GameResult>;
+    /// Never empty while the game isn't over. A game where a player can be left without a move
+    /// returns a pass then.
     fn candidate_moves(&self) -> Self::Moves;
     fn is_valid(&self, choice: Self::Choice) -> bool;
     fn current_player(&self) -> u8;

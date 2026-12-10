@@ -31,7 +31,12 @@ pub fn human<S: GameState>(state: &S) -> S::Choice {
 
 /// A player that plays uniformly random candidate moves drawn from `rng`.
 pub fn randy<S: GameState>(mut rng: impl Rng) -> impl Player<S> {
-    move |state: &S| *state.candidate_moves().choose(&mut rng).unwrap()
+    move |state: &S| {
+        *state
+            .candidate_moves()
+            .choose(&mut rng)
+            .expect("an unfinished game has a candidate")
+    }
 }
 
 /// Makes the player for game `game` by passing `rng_player` an RNG seeded from `seed` and

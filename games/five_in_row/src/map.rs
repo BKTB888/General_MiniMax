@@ -99,7 +99,8 @@ impl Map {
         // The neighbours this stone made candidates went on the end, and everything added after
         // them has been undone already.
         for _ in 0..added {
-            let neighbour = self.candidates.pop().unwrap();
+            // SAFETY: by the above, the list ends with this stone's `added` neighbours.
+            let neighbour = unsafe { self.candidates.pop().unwrap_unchecked() };
             let n = self.index(neighbour);
             self.grid().reached(n).pos = NONE;
         }

@@ -23,7 +23,7 @@ pub trait Evaluation<S: GameState>: Fn(&S) -> Score + Send {
                     (game_move, self(&state))
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
-                .unwrap()
+                .expect("an unfinished game has a candidate")
                 .0
         }
     }

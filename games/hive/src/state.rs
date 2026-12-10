@@ -96,10 +96,11 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
         let prev = self.node(hex);
         if prev.occupied() {
             if prev.color() != color {
-                self.occupied_remove(prev.color(), hex);
+                // SAFETY: `prev`, the top of `hex`, is a piece of `prev.color()`.
+                unsafe { self.occupied_remove(prev.color(), hex) };
                 self.occupied_add(color, hex);
             }
-            self.insert_underworld(prev, hex);
+            self.insert_underworld(hex);
         } else {
             self.occupied_add(color, hex);
             self.toggle_neighbors(hex);
@@ -111,23 +112,27 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
         }
     }
 
-    /// Takes the top piece off `hex`, which must have one, and returns its bug, number and
-    /// color.
-    fn remove(&mut self, hex: Hex) -> (Bug, u8, Color) {
+    /// Takes the top piece off `hex` and returns its bug, number and color.
+    ///
+    /// # Safety
+    /// `hex` must have a piece.
+    unsafe fn remove(&mut self, hex: Hex) -> (Bug, u8, Color) {
         let height = self.height(hex);
         let prev = self.node(hex);
         let uncovered = if height > 1 {
-            self.remove_underworld(hex)
+            // SAFETY: a piece above height 1 covers another.
+            unsafe { self.remove_underworld(hex) }
         } else {
             Node::EMPTY
         };
         self.nodes[hex as usize] = uncovered;
         let (bug, color) = (prev.bug(), prev.color());
+        // SAFETY (both calls): `prev`, a piece of `color`, was the top of `hex`.
         if !uncovered.occupied() {
-            self.occupied_remove(color, hex);
+            unsafe { self.occupied_remove(color, hex) };
             self.toggle_neighbors(hex);
         } else if uncovered.color() != color {
-            self.occupied_remove(color, hex);
+            unsafe { self.occupied_remove(color, hex) };
             self.occupied_add(uncovered.color(), hex);
         }
         self.zobrist_hash ^= zobrist_key(hex, bug, color, height);
@@ -169,35 +174,33 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
         }
     }
 
-    /// Covers `node`, the top of `hex`, before something climbs onto it.
-    fn insert_underworld(&mut self, node: Node, hex: Hex) {
-        let height = self.underworld_height(hex, node);
+    /// Covers the top of `hex` before something climbs onto it.
+    fn insert_underworld(&mut self, hex: Hex) {
+        let (node, height) = (self.node(hex), self.height(hex));
         self.underworld.push(UnderNode::new(node, hex, height));
     }
 
-    /// Uncovers the highest piece under the top of `hex`, which must have one.
-    fn remove_underworld(&mut self, hex: Hex) -> Node {
-        let i = self
-            .underworld
-            .iter()
-            .rposition(|under| under.hex == hex)
-            .expect("nothing under the top of hex");
+    /// Uncovers the highest piece under the top of `hex`.
+    ///
+    /// # Safety
+    /// The top of `hex` must cover a piece.
+    unsafe fn remove_underworld(&mut self, hex: Hex) -> Node {
+        let i = self.underworld.iter().rposition(|under| under.hex == hex);
+        // SAFETY: `underworld` lists every covered piece.
+        let i = unsafe { i.unwrap_unchecked() };
         self.underworld.remove(i).node
     }
 
-    /// The height of `node`, the top of `hex`.
-    fn underworld_height(&self, hex: Hex, node: Node) -> u8 {
-        let height = node.clipped_height();
+    /// The height of the top of `hex`, 0 when it's empty.
+    fn height(&self, hex: Hex) -> u8 {
+        let height = self.node(hex).clipped_height();
         if height < 3 {
             return height;
         }
         // Past the cap, it's one above the highest piece it covers, which is listed last.
         let below = self.underworld.iter().rev().find(|under| under.hex == hex);
-        1 + below.expect("a stack of 3 covers pieces").height
-    }
-
-    fn height(&self, hex: Hex) -> u8 {
-        self.underworld_height(hex, self.node(hex))
+        // SAFETY: a top at the cap covers pieces, and `underworld` lists every covered piece.
+        1 + unsafe { below.unwrap_unchecked() }.height
     }
 
     fn node(&self, hex: Hex) -> Node {
@@ -212,10 +215,14 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
         self.occupied_hexes[color as usize].push(hex);
     }
 
-    fn occupied_remove(&mut self, color: Color, hex: Hex) {
+    /// # Safety
+    /// `hex` must be among `color`'s occupied hexes: its top is, or was until just now, a piece
+    /// of `color`.
+    unsafe fn occupied_remove(&mut self, color: Color, hex: Hex) {
         let hexes = &mut self.occupied_hexes[color as usize];
-        let i = hexes.iter().position(|&h| h == hex).unwrap();
-        hexes.swap_remove(i);
+        let i = hexes.iter().position(|&h| h == hex);
+        // SAFETY: the caller promised `hex` is in the list.
+        hexes.swap_remove(unsafe { i.unwrap_unchecked() });
     }
 
     /// Whether this position came up twice before, in the last 32 turns.
@@ -729,7 +736,8 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool> GameState
         match turn {
             Turn::Place(hex, bug) => self.place(hex, bug, self.to_move()),
             Turn::Move(start, end) => {
-                let (bug, bug_num, color) = self.remove(start);
+                // SAFETY: by this function's contract the move is legal, so its piece is on `start`.
+                let (bug, bug_num, color) = unsafe { self.remove(start) };
                 self.insert(end, bug, bug_num, color);
             }
             Turn::Pass => {}
@@ -802,13 +810,14 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool> GameState
         self.zobrist_history.pop();
         self.zobrist_hash ^= TO_MOVE_KEY;
         self.turn_num -= 1;
+        // SAFETY (both `remove`s): `turn` put the piece there, and every later turn is undone.
         match turn {
             Turn::Place(hex, bug) => {
-                self.remove(hex);
+                unsafe { self.remove(hex) };
                 self.mut_remaining()[bug as usize] += 1;
             }
             Turn::Move(start, end) => {
-                let (bug, bug_num, color) = self.remove(end);
+                let (bug, bug_num, color) = unsafe { self.remove(end) };
                 self.insert(start, bug, bug_num, color);
             }
             Turn::Pass => {}

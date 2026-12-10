@@ -41,7 +41,7 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
                     },
                 )
                 .min_by(|a, b| a.1.total_cmp(&b.1))
-                .unwrap()
+                .expect("an unfinished game has a candidate")
                 .0
         }
     }
@@ -90,7 +90,7 @@ pub trait ABSearch<S: GameState>:
     ) -> Option<(S::Choice, Score)> {
         assert!(state.get_result().is_none(), "no move in a finished game");
         let moves = state.candidate_moves().to_front(first);
-        let mut best_move = moves[0];
+        let mut best_move = *moves.first().expect("an unfinished game has a candidate");
 
         let mut alpha = Score::NEG_INFINITY;
         let beta = Score::INFINITY;
@@ -345,7 +345,7 @@ pub fn minimax<S: GameState>(eval: impl Evaluation<S> + Sync) -> impl Search<S> 
                 },
             )
             .min_by(|a, b| a.total_cmp(b))
-            .unwrap()
+            .expect("an unfinished game has a candidate")
     }
 
     move |state: &mut S, depth| recursive(state, depth, &eval)
