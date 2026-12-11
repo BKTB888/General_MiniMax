@@ -37,15 +37,18 @@ fn search(c: &mut Criterion) {
     group.finish();
 }
 
-/// Root searches deeper than `search` goes, with the table only, since plain alphabeta and
-/// minimax would take far longer.
+/// Root searches deeper than `search` goes, without minimax, which would take far longer.
 fn deep_search(c: &mut Criterion) {
     let mut state: FiveInRowState = position(0, 8);
+    let plain = alphabeta::<_, false>(eval);
 
     let mut group = c.benchmark_group("five_in_row");
     // The deepest searches are slow, and 10 is Criterion's minimum.
     group.sample_size(10);
     for depth in 3..=6 {
+        group.bench_function(BenchmarkId::new("alphabeta", depth), |b| {
+            b.iter(|| plain.find_best(&mut state, depth, None))
+        });
         group.bench_function(BenchmarkId::new("alphabeta_tt_search", depth), |b| {
             // As in `search`, with building and dropping the table left out of the time.
             b.iter_batched_ref(

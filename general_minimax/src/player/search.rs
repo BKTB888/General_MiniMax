@@ -356,7 +356,7 @@ trait ToFront<C: PartialEq>: DerefMut<Target = [C]> + Sized {
 impl<C: PartialEq, M: DerefMut<Target = [C]>> ToFront<C> for M {}
 
 /// The expected time of the next depth, given the last two depths took `prev` and `last`.
-fn next_depth_time(prev: Duration, last: Duration) -> Duration {
+pub fn next_depth_time(prev: Duration, last: Duration) -> Duration {
     if prev.is_zero() {
         return last;
     }

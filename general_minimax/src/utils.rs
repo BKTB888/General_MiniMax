@@ -4,10 +4,13 @@ use std::hint::black_box;
 #[cfg(feature = "bench")]
 use criterion::{BenchmarkGroup, measurement::WallTime};
 
-#[cfg(feature = "bench")]
-use crate::player::evals::Evaluation;
 use crate::{
-    player::players::{creator_from_seed, randy},
+    counters::{self, Counts},
+    player::{
+        evals::{Evaluation, Score},
+        players::{creator_from_seed, randy},
+        search::{ABSearch, alphabeta, alphabeta_tt},
+    },
     state::GameState,
 };
 
@@ -49,6 +52,68 @@ pub fn perft<S: GameState>(state: &mut S, depth: u8) -> u64 {
         state.undo();
     }
     count
+}
+
+/// What plain alphabeta and alphabeta with a fresh transposition table find from `state` at
+/// depths 1 to `max_depth`: per depth, each search's move and root value, plain first.
+pub fn tt_against_plain<S: GameState>(
+    state: &mut S,
+    eval: impl Evaluation<S> + Copy,
+    max_depth: u8,
+) -> Vec<((S::Choice, Score), (S::Choice, Score))> {
+    let plain = alphabeta::<_, false>(eval);
+    (1..=max_depth)
+        .map(|depth| {
+            // A fresh table per depth, so no entry comes from an earlier, deeper search.
+            let tt = alphabeta_tt::<_, false>(eval);
+            (plain.find_best(state, depth, None), tt.find_best(state, depth, None))
+        })
+        .collect()
+}
+
+/// What plain alphabeta and alphabeta with a fresh transposition table count searching `state`
+/// once at each depth 1 to `max_depth`, plain first.
+pub fn fixed_depth_counts<S: GameState>(
+    state: &mut S,
+    eval: impl Evaluation<S> + Copy,
+    max_depth: u8,
+) -> Vec<(Counts, Counts)> {
+    let plain = alphabeta::<_, true>(eval);
+    (1..=max_depth)
+        .map(|depth| {
+            let tt = alphabeta_tt::<_, true>(eval);
+            let (_, plain_counts) = counters::separately(|| plain.find_best(state, depth, None));
+            let (_, tt_counts) = counters::separately(|| tt.find_best(state, depth, None));
+            (plain_counts, tt_counts)
+        })
+        .collect()
+}
+
+/// What each depth 1 to `max_depth` of iterative deepening from `state` counts, as
+/// `with_iterative` deepens: plain alphabeta and alphabeta with one transposition table for every
+/// depth, plain first. Each search tries its own previous depth's best move first.
+pub fn iterative_counts<S: GameState>(
+    state: &mut S,
+    eval: impl Evaluation<S> + Copy,
+    max_depth: u8,
+) -> Vec<(Counts, Counts)> {
+    let plain = alphabeta::<_, true>(eval);
+    let tt = alphabeta_tt::<_, true>(eval);
+    // Depth 0, uncounted, gives each search its first move to try first.
+    let (((mut plain_first, _), _), ((mut tt_first, _), _)) = (
+        counters::separately(|| plain.find_best(state, 0, None)),
+        counters::separately(|| tt.find_best(state, 0, None)),
+    );
+    (1..=max_depth)
+        .map(|depth| {
+            let ((plain_move, _), plain_counts) =
+                counters::separately(|| plain.find_best(state, depth, Some(plain_first)));
+            let ((tt_move, _), tt_counts) =
+                counters::separately(|| tt.find_best(state, depth, Some(tt_first)));
+            (plain_first, tt_first) = (plain_move, tt_move);
+            (plain_counts, tt_counts)
+        })
+        .collect()
 }
 
 /// Adds one bench to `group` per operation a search repeats at every node, all on `state`.
