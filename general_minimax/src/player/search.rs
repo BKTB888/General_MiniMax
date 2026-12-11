@@ -11,7 +11,7 @@ use crate::{
     player::{
         evals::{Evaluation, Score},
         players::Player,
-        transposition_table::{TTBound, TTable},
+        transposition_table::{TTBound, TTable, Table},
     },
     state::GameState,
 };
@@ -234,19 +234,32 @@ pub fn alphabeta_tt_sized<S: GameState, const COUNT: bool>(
     eval: impl Evaluation<S>,
     bits: u8,
 ) -> impl ABSearch<S> {
-    struct SearchState<S: GameState, E, const COUNT: bool> {
+    alphabeta_with_table::<S, COUNT>(eval, TTable::new(bits))
+}
+
+/// Alpha-beta storing its results in `table`, kept across every search the returned closure
+/// runs. Counts into `counters` if `COUNT`.
+pub fn alphabeta_with_table<S: GameState, const COUNT: bool>(
+    eval: impl Evaluation<S>,
+    table: impl Table<S::Choice>,
+) -> impl ABSearch<S> {
+    struct SearchState<E, T, const COUNT: bool> {
         eval: E,
-        table: TTable<S::Choice>,
+        table: T,
     }
-    impl<S: GameState, E: Evaluation<S>, const COUNT: bool> SearchState<S, E, COUNT> {
-        fn search(
+    impl<E, T, const COUNT: bool> SearchState<E, T, COUNT> {
+        fn search<S: GameState>(
             &mut self,
             state: &mut S,
             depth: u8,
             mut alpha: Score,
             beta: Score,
             deadline: Option<Instant>,
-        ) -> Option<Score> {
+        ) -> Option<Score>
+        where
+            E: Evaluation<S>,
+            T: Table<S::Choice>,
+        {
             if COUNT {
                 counters::node();
             }
@@ -322,10 +335,7 @@ pub fn alphabeta_tt_sized<S: GameState, const COUNT: bool>(
     }
 
     // The search is `Fn`, so storing into the table needs a `RefCell`.
-    let search = RefCell::new(SearchState::<S, _, COUNT> {
-        eval,
-        table: TTable::new(bits),
-    });
+    let search = RefCell::new(SearchState::<_, _, COUNT> { eval, table });
     move |state, depth, alpha, beta, deadline| {
         let mut search = search.borrow_mut();
         // The same for every root move of one search, and growing as the game goes on.

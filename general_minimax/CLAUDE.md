@@ -8,6 +8,7 @@ hash. A new position evicts the slot worth least, where worth is depth minus age
 (`GameState::ply`). A bucket is written on its first store, with one bit per bucket marking the
 written ones, so a new table costs a few µs even at 22 bits; writing every slot took 69 µs at
 18 bits. `alphabeta_tt` builds one table per player, kept for the whole game.
+`alphabeta_with_table` takes any `Table`, so another layout runs the same search.
 
 It replaced an unbounded `HashMap`. Against `randy` it beats the HashMap in Connect 4 and
 trails it by 15-20% in five in a row. Between two table players it trails by 5% in Connect 4

@@ -7,6 +7,17 @@ const SLOTS: usize = 3;
 
 type Bucket<C> = [Option<Slot<C>>; SLOTS];
 
+/// Where a search keeps its results, keyed by position hash, with `C` the game's choice type.
+pub trait Table<C> {
+    /// Marks the entries stored from now on. Generations are expected to only grow.
+    fn set_generation(&mut self, generation: u32);
+
+    /// The entry stored for `hash`, if the table still holds one.
+    fn get(&self, hash: u64) -> Option<TTEntry<C>>;
+
+    fn store(&mut self, hash: u64, depth: u8, value: Score, bound: TTBound, best_move: Option<C>);
+}
+
 /// Search results keyed by position hash, with `C` the game's choice type. Positions share
 /// slots, so a store can push out another position's entry.
 pub struct TTable<C> {
@@ -30,14 +41,20 @@ impl<C: Copy> TTable<C> {
         }
     }
 
-    /// Marks the entries stored from now on. Generations are expected to only grow, and an
-    /// entry counts as one ply shallower for each generation it falls behind.
-    pub fn set_generation(&mut self, generation: u32) {
+    /// The index of `hash`'s bucket.
+    fn bucket(&self, hash: u64) -> usize {
+        // Scales the hash onto the bucket count, which isn't a power of two for a mask.
+        ((hash as u128 * self.buckets.len() as u128) >> 64) as usize
+    }
+}
+
+/// An entry counts as one ply shallower for each generation it falls behind.
+impl<C: Copy> Table<C> for TTable<C> {
+    fn set_generation(&mut self, generation: u32) {
         self.generation = generation;
     }
 
-    /// The entry stored for `hash`, unless another position's store has replaced it since.
-    pub fn get(&self, hash: u64) -> Option<TTEntry<C>> {
+    fn get(&self, hash: u64) -> Option<TTEntry<C>> {
         let index = self.bucket(hash);
         if self.written[index / 64] & 1 << (index % 64) == 0 {
             return None;
@@ -51,14 +68,7 @@ impl<C: Copy> TTable<C> {
             .map(|slot| slot.entry)
     }
 
-    pub fn store(
-        &mut self,
-        hash: u64,
-        depth: u8,
-        value: Score,
-        bound: TTBound,
-        best_move: Option<C>,
-    ) {
+    fn store(&mut self, hash: u64, depth: u8, value: Score, bound: TTBound, best_move: Option<C>) {
         let entry = TTEntry {
             depth,
             value,
@@ -89,12 +99,6 @@ impl<C: Copy> TTable<C> {
             entry,
         });
     }
-
-    /// The index of `hash`'s bucket.
-    fn bucket(&self, hash: u64) -> usize {
-        // Scales the hash onto the bucket count, which isn't a power of two for a mask.
-        ((hash as u128 * self.buckets.len() as u128) >> 64) as usize
-    }
 }
 
 #[derive(Copy, Clone)]
@@ -122,9 +126,9 @@ pub enum TTBound {
 }
 #[derive(Copy, Clone, Debug)]
 pub struct TTEntry<C> {
-    pub(crate) depth: u8,
-    pub(crate) value: Score,
-    pub(crate) bound: TTBound,
+    pub depth: u8,
+    pub value: Score,
+    pub bound: TTBound,
     /// The move to search first.
-    pub(crate) best_move: Option<C>,
+    pub best_move: Option<C>,
 }
