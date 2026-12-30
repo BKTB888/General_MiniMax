@@ -6,6 +6,9 @@ use std::{
 use arrayvec::ArrayVec;
 use crossterm::style::Stylize;
 use general_minimax::{mixers::Splitmix, result::GameResult, state::GameState};
+use serde_json::{Value, json};
+
+use crate::player;
 
 #[derive(Clone)]
 pub struct MancalaState {
@@ -48,8 +51,48 @@ impl MancalaState {
         self.get_side(self.player)
     }
 
+    /// The board after each seed the last move dropped, or only the board before any move.
+    fn last_sowing(&self) -> Vec<[u8; 14]> {
+        let Some(before) = self.board_stack.last() else {
+            return vec![self.board];
+        };
+        // The stack doesn't say which pit was sown, but only a sowing that ends in this board fits.
+        Self::get_side_idxs(!self.player)
+            .into_iter()
+            .filter(|&pit| before[pit as usize] != 0)
+            .map(|pit| {
+                let mut boards = Vec::new();
+                sow(&mut before.clone(), pit, |board| boards.push(*board));
+                boards
+            })
+            .find(|boards| boards.last() == Some(&self.board))
+            .expect("the last move sowed a pit")
+    }
+
     pub fn balls_in_play(&self) -> u16 {
         self.total_balls - u16::from(self.board[3]) - u16::from(self.board[10])
+    }
+}
+
+/// Sows the seeds of the pit `choice`, calling `dropped` with the board after each seed.
+fn sow(board: &mut [u8; 14], mut choice: u8, mut dropped: impl FnMut(&[u8; 14])) {
+    loop {
+        let mut hand = board[choice as usize];
+        board[choice as usize] = 0;
+
+        while hand > 0 {
+            choice += 1;
+            choice %= 14;
+            board[choice as usize] += 1;
+            dropped(board);
+
+            hand -= 1;
+        }
+
+        //Is in an ending
+        if choice == 3 || choice == 10 || board[choice as usize] == 1 {
+            break;
+        }
     }
 }
 
@@ -65,25 +108,9 @@ impl GameState for MancalaState {
     const NUM_P: u8 = 2;
     const TT_BITS: u8 = 16;
 
-    unsafe fn make_move(&mut self, mut choice: Self::Choice) {
+    unsafe fn make_move(&mut self, choice: Self::Choice) {
         self.board_stack.push(self.board);
-        loop {
-            let mut hand = self.board[choice as usize];
-            self.board[choice as usize] = 0;
-
-            while hand > 0 {
-                choice += 1;
-                choice %= 14;
-                self.board[choice as usize] += 1;
-
-                hand -= 1;
-            }
-
-            //Is in an ending
-            if choice == 3 || choice == 10 || self.board[choice as usize] == 1 {
-                break;
-            }
-        }
+        sow(&mut self.board, choice, |_| {});
         self.player = !self.player;
     }
 
@@ -130,6 +157,18 @@ impl GameState for MancalaState {
             .expect("undo called with no move to undo");
         self.player = !self.player;
     }
+
+    fn human(&self) -> Self::Choice {
+        player::human(self)
+    }
+
+    fn board_json(&self) -> Value {
+        json!({
+            "type": "Mancala",
+            "frames": self.last_sowing(),
+            "moves": self.candidate_moves().as_slice(),
+        })
+    }
 }
 
 impl Display for MancalaState {
@@ -171,6 +210,18 @@ mod tests {
         assert_eq!(state.current_player(), 1);
     }
 
+    /// Pit 0's six seeds, then the seven from pit 6.
+    #[test]
+    fn last_sowing_shows_every_seed_dropped() {
+        let mut state = MancalaState::default();
+        assert_eq!(state.last_sowing(), [state.board]);
+        state.try_move(0).unwrap();
+        let boards = state.last_sowing();
+        assert_eq!(boards.len(), 6 + 7 + 7);
+        assert_eq!(boards[0], [0, 7, 6, 0, 6, 6, 6, 6, 6, 6, 0, 6, 6, 6]);
+        assert_eq!(boards.last(), Some(&state.board));
+    }
+
     #[test]
     fn random_games_keep_the_seeds_and_undo_to_the_start() {
         for seed in 0..20 {
@@ -179,7 +230,7 @@ mod tests {
             let mut before = Vec::new();
             while state.get_result().is_none() {
                 before.push((state.board, state.player));
-                state.try_move(player(&state)).unwrap();
+                state.try_move(player.choose(&state)).unwrap();
                 let seeds: u16 = state.board.iter().map(|&b| u16::from(b)).sum();
                 assert_eq!(seeds, 72, "seed {seed}");
             }

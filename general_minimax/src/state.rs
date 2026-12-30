@@ -1,6 +1,8 @@
 use std::{fmt::Display, ops::DerefMut, str::FromStr};
 
-use crate::result::GameResult;
+use serde_json::{Value, json};
+
+use crate::{player::players, result::GameResult};
 
 pub trait GameState: Default + Display + Clone + Send + Sync {
     type Choice: FromStr + Display + Copy + PartialEq + Send + Sync;
@@ -28,6 +30,28 @@ pub trait GameState: Default + Display + Clone + Send + Sync {
     /// How many moves have been made.
     fn ply(&self) -> u32;
     fn undo(&mut self);
+
+    /// Asks for a move in the terminal. A game can override it with its own way of asking.
+    fn human(&self) -> Self::Choice {
+        players::human(self)
+    }
+
+    /// The board as a JSON object, for a client that draws it itself.
+    fn board_json(&self) -> Value;
+
+    /// `board_json` with whose turn it is, how many moves were made and the result, which is
+    /// null while the game is going. A draw has a null winner.
+    fn to_json(&self) -> Value {
+        let mut json = self.board_json();
+        json["toMove"] = json!(self.current_player());
+        json["ply"] = json!(self.ply());
+        json["result"] = match self.get_result() {
+            Some(GameResult::Player(winner)) => json!({ "winner": winner }),
+            Some(GameResult::Draw) => json!({ "winner": null }),
+            None => Value::Null,
+        };
+        json
+    }
 
     /// Makes `choice`, or says why it can't be made.
     fn try_move(&mut self, choice: Self::Choice) -> Result<(), MoveError> {

@@ -1,6 +1,9 @@
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use general_minimax::{
-    player::search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    player::{
+        players::Player,
+        search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    },
     utils::position,
 };
 use mancala::{eval, state::MancalaState};
@@ -33,7 +36,7 @@ fn search(c: &mut Criterion) {
         if depth <= 8 {
             let mut mm = minimax::<_, false>(eval).to_player(depth);
             group.bench_function(BenchmarkId::new("minimax", depth), |b| {
-                b.iter(|| mm(&state))
+                b.iter(|| mm.choose(&state))
             });
         }
     }

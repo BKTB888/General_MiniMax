@@ -21,7 +21,17 @@ cargo run --release -p app -- connect4 --p1 alphabeta:8 --p2 randy --games 1000 
 cargo run --release -p app -- five-in-row --p1 human --p2 iterative-tt:500 --print-board
 ```
 
-`--games` plays several games and prints how often each result came up and the time per game, `--parallel` spreads them over all cores (not with a human player).
+To play in the browser, run the engine and the page side by side, then open the address Gradle prints:
+
+```sh
+cargo run --release -p app -- serve
+cd frontend && ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
+```
+
+Only browsers on the same computer can connect, unless `serve` is given another address to listen on, such as `serve 0.0.0.0:9001`.
+The page looks for the engine on port 9001 of the computer it was loaded from.
+
+`--games` plays several games and prints how often each result came up and the time per game, `--parallel` spreads them over all cores (not with a human or websocket player).
 `--print-board` shows the board after every move, `--print-result` the final board of every game.
 
 ## Players
@@ -31,6 +41,7 @@ cargo run --release -p app -- five-in-row --p1 human --p2 iterative-tt:500 --pri
 | Player | Plays |
 |---|---|
 | `human` | moves typed in the terminal |
+| `websocket:<port>` | moves sent by a client that connects to `ws://127.0.0.1:<port>`, once per game |
 | `randy[:<seed>]` | random moves, reproducible when seeded |
 | `minimax:<depth>` | full search without pruning, spread over all cores |
 | `alphabeta:<depth>` | alpha-beta search |

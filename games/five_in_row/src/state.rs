@@ -7,9 +7,13 @@ use general_minimax::{
     result::{GameResult, get_player_color},
     state::GameState,
 };
+use serde_json::{Value, json};
 use smallvec::SmallVec;
 
-use crate::map::{Map, MapCoord, MapInt};
+use crate::{
+    map::{Map, MapCoord, MapInt},
+    player::human_five_in_row,
+};
 
 /// Empty cells drawn around `bounds` on every side.
 pub const BORDER: MapInt = 2;
@@ -18,6 +22,10 @@ pub const BORDER: MapInt = 2;
 /// to its right.
 pub const CELL_WIDTH: MapInt = 2;
 pub const CELL_HEIGHT: MapInt = 1;
+
+/// How far from (0, 0) a stone can go when no other is next to it. The map is one square around
+/// every stone, so a far one would take gigabytes.
+const REACH: MapInt = 200;
 
 /// Candidate moves held without a heap allocation.
 const INLINE_MOVES: usize = 64;
@@ -69,7 +77,9 @@ impl GameState for FiveInRowState {
     }
 
     fn is_valid(&self, choice: Self::Choice) -> bool {
+        let near = |x: MapInt| (-REACH..=REACH).contains(&x);
         self.cells.get(choice).is_none()
+            && (near(choice.0) && near(choice.1) || self.cells.candidates().contains(&choice))
     }
 
     fn current_player(&self) -> u8 {
@@ -89,6 +99,21 @@ impl GameState for FiveInRowState {
         self.player ^= 1;
         self.result = None;
         self.hash ^= zobrist_cell_key(choice, self.player);
+    }
+
+    fn human(&self) -> Self::Choice {
+        human_five_in_row(self)
+    }
+
+    fn board_json(&self) -> Value {
+        let marks: Vec<Value> = self
+            .cells
+            .stones()
+            .map(|(Coordinate(row, column), owner)| {
+                json!({ "at": { "row": row, "column": column }, "owner": owner })
+            })
+            .collect();
+        json!({ "type": "FiveInRow", "marks": marks })
     }
 }
 
@@ -164,6 +189,15 @@ mod tests {
         let state = FiveInRowState::default();
         assert_eq!(state.player, 0);
         assert!(state.cells.stones().next().is_none());
+    }
+
+    #[test]
+    fn far_cells_need_a_neighbour() {
+        let mut state = FiveInRowState::default();
+        assert!(!state.is_valid(C(REACH + 1, 0)));
+        assert!(!state.is_valid(C(0, MapInt::MIN)));
+        state.try_move(C(REACH, 0)).unwrap();
+        assert!(state.is_valid(C(REACH + 1, 0)));
     }
 
     #[test]

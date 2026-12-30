@@ -24,7 +24,7 @@ pub trait Search<S: GameState>: Fn(&mut S, u8) -> Score + Sync + Sized {
         move |state| self(&mut state.clone(), depth)
     }
     fn to_player(self, depth: u8) -> impl Player<S> {
-        move |state| {
+        move |state: &S| {
             assert!(state.get_result().is_none(), "no move in a finished game");
             let ((game_move, _), counts) = state
                 .candidate_moves()
@@ -86,7 +86,7 @@ pub trait ABSearch<S: GameState>:
     where
         Self: Sized,
     {
-        move |state| self.find_best(&mut state.clone(), depth, None).0
+        move |state: &S| self.find_best(&mut state.clone(), depth, None).0
     }
 
     /// `first` is searched before the other moves, if it's one of them.
@@ -131,7 +131,7 @@ pub trait ABSearch<S: GameState>:
     where
         Self: Sized,
     {
-        move |state| {
+        move |state: &S| {
             let start = Instant::now();
             let deadline = start + duration;
             let mut depth = 0;

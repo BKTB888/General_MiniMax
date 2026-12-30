@@ -10,6 +10,7 @@ use connect_k::state::ConnectKState;
 use general_minimax::{
     player::{
         evals::{Score, stupid_eval},
+        players,
         search::{ABSearch, alphabeta_tt},
     },
     result::GameResult,
@@ -18,7 +19,7 @@ use general_minimax::{
 };
 
 type S = ConnectKState<7, 6>;
-type Player = Box<dyn FnMut(&S) -> <S as GameState>::Choice>;
+type Player = Box<dyn players::Player<S>>;
 
 /// Random discs before the contestants take over.
 const OPENING_PLIES: u32 = 4;
@@ -35,7 +36,7 @@ fn contestant(name: &str) -> fn(&S) -> Score {
 /// The winning player, or `None` for a draw. `players[p]` plays player `p`.
 fn play(mut state: S, mut players: [Player; 2]) -> Option<u8> {
     loop {
-        let choice = players[state.current_player() as usize](&state);
+        let choice = players[state.current_player() as usize].choose(&state);
         state.try_move(choice).unwrap();
         match state.get_result() {
             Some(GameResult::Player(winner)) => return Some(winner),

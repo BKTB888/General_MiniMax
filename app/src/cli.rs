@@ -1,13 +1,12 @@
 use clap::{CommandFactory, Parser, error::ErrorKind};
 use connect_k::state::ConnectKState;
-use five_in_row::{player::human_five_in_row, state::FiveInRowState};
+use five_in_row::state::FiveInRowState;
 use hive::state::HiveState;
 use general_minimax::{
     game::play_multiple,
     player::{
         evals::Evaluation,
         player_kind::PlayerKind,
-        players::human,
     },
     state::GameState,
 };
@@ -19,7 +18,7 @@ pub struct Cli {
     /// mancala, connect4, five-in-row or hive. Add hive expansions as letters in any order:
     /// hive-m (mosquito), hive-lp (ladybug, pillbug), hive-mlp...
     game: GameKind,
-    /// human, randy[:<seed>], minimax:<depth>, alphabeta:<depth>, alphabeta-tt:<depth>, iterative:<ms per move> or iterative-tt:<ms per move>
+    /// human, websocket:<port>, randy[:<seed>], minimax:<depth>, alphabeta:<depth>, alphabeta-tt:<depth>, iterative:<ms per move> or iterative-tt:<ms per move>
     #[arg(long, default_value = "human")]
     p1: PlayerKind,
     /// Same values as `--p1`.
@@ -48,7 +47,7 @@ pub struct Cli {
 /// `play_hive!(self, mosquito, ladybug, pillbug)`.
 macro_rules! play_hive {
     ($self:ident, [$($c:literal),*], []) => {
-        $self.play::<HiveState<$($c),*>>(hive::eval, hive::human)
+        $self.play::<HiveState<$($c),*>>(hive::eval)
     };
     // Const generics can't come from a runtime bool, so branch on it and move it to the
     // settled list as a literal.
@@ -70,30 +69,30 @@ impl Cli {
     pub fn run(&self) {
         // Const generics are fixed at compile time, so each game maps to one concrete type.
         match self.game {
-            GameKind::Mancala => self.play::<MancalaState>(mancala::eval, mancala::human),
-            GameKind::Connect4 => self.play::<ConnectKState<7, 6>>(connect_k::eval, human),
-            GameKind::FiveInRow => {
-                self.play::<FiveInRowState>(five_in_row::eval, human_five_in_row)
-            }
+            GameKind::Mancala => self.play::<MancalaState>(mancala::eval),
+            GameKind::Connect4 => self.play::<ConnectKState<6, 7>>(connect_k::eval),
+            GameKind::FiveInRow => self.play::<FiveInRowState>(five_in_row::eval),
             GameKind::Hive { mosquito, ladybug, pillbug } => {
                 play_hive!(self, mosquito, ladybug, pillbug)
             }
         }
     }
 
-    /// `eval` and `human` are the game's own.
+    /// `eval` is the game's own.
     fn play<S: GameState + 'static>(
         &self,
         eval: impl Evaluation<S> + Sync + Copy + 'static,
-        human: fn(&S) -> S::Choice,
     ) {
         let kinds = [self.p1, self.p2];
         let human_plays = kinds.iter().any(|kind| matches!(kind, PlayerKind::Human));
-        if self.parallel && human_plays {
+        let websocket_plays = kinds
+            .iter()
+            .any(|kind| matches!(kind, PlayerKind::Websocket(_)));
+        if self.parallel && (human_plays || websocket_plays) {
             Cli::command()
                 .error(
                     ErrorKind::ArgumentConflict,
-                    "--parallel can't be used with a human player",
+                    "--parallel can't be used with a human or websocket player",
                 )
                 .exit();
         }
@@ -101,7 +100,7 @@ impl Cli {
         play_multiple(
             &S::default(),
             // `from_fn` takes its length from `NUM_P`, which generic code can't match to `kinds`'.
-            std::array::from_fn(|i| kinds[i].to_player_creator(eval, human, self.counters)),
+            std::array::from_fn(|i| kinds[i].to_player_creator(eval, self.counters)),
             self.games,
             self.parallel,
             self.print_board.unwrap_or(false),

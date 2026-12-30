@@ -1,5 +1,5 @@
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use five_in_row::{eval, player::human_five_in_row, state::FiveInRowState};
+use five_in_row::{eval, state::FiveInRowState};
 use general_minimax::{
     game::play_multiple,
     player::{
@@ -49,7 +49,7 @@ fn table_game(c: &mut Criterion) {
                 play_multiple(
                     &start,
                     depths.map(|depth| {
-                        PlayerKind::AlphabetaTT(depth).to_player_creator(eval, human_five_in_row, false)
+                        PlayerKind::AlphabetaTT(depth).to_player_creator(eval, false)
                     }),
                     1,
                     false,

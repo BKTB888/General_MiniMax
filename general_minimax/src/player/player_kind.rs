@@ -1,11 +1,13 @@
-use std::{fmt::Display, str::FromStr, time::Duration};
+use std::{fmt::Display, net::TcpListener, str::FromStr, time::Duration};
 
 use rand::rng;
 
 use crate::{
     player::{
         evals::Evaluation,
-        players::{Player, PlayerCreator, creator_from_seed, randy},
+        players::{
+            Player, PlayerCreator, WebsocketPlayer, accept_websocket, creator_from_seed, randy,
+        },
         search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
     },
     state::GameState,
@@ -14,6 +16,8 @@ use crate::{
 #[derive(Clone, Copy)]
 pub enum PlayerKind {
     Human,
+    /// A client that connects to this port on localhost, once per game.
+    Websocket(u16),
     /// Random moves, reproducible when seeded.
     Randy(Option<u64>),
     /// Full search without pruning, spread over all cores.
@@ -37,6 +41,7 @@ impl FromStr for PlayerKind {
         };
         match name {
             "human" => Ok(PlayerKind::Human),
+            "websocket" => Ok(PlayerKind::Websocket(number(name, arg)?)),
             "randy" => Ok(PlayerKind::Randy(
                 arg.map(|_| number(name, arg)).transpose()?,
             )),
@@ -46,26 +51,25 @@ impl FromStr for PlayerKind {
             "iterative" => Ok(PlayerKind::Iterative(number(name, arg)?)),
             "iterative-tt" => Ok(PlayerKind::IterativeTT(number(name, arg)?)),
             _ => Err(format!(
-                "unknown player `{name}`, expected human, randy[:<seed>], minimax:<depth>, \
-                 alphabeta:<depth>, alphabeta-tt:<depth>, iterative:<ms> or iterative-tt:<ms>"
+                "unknown player `{name}`, expected human, websocket:<port>, randy[:<seed>], \
+                 minimax:<depth>, alphabeta:<depth>, alphabeta-tt:<depth>, iterative:<ms> or iterative-tt:<ms>"
             )),
         }
     }
 }
 
 impl PlayerKind {
-    /// Returns a creator that makes this kind of player for a given game index. `eval` and `human`
-    /// are the game's own. With `count`, the alpha-beta searches count into `counters`.
+    /// Returns a creator that makes this kind of player for a given game index. `eval` is the
+    /// game's own. With `count`, the alpha-beta searches count into `counters`.
     pub fn to_player_creator<S: GameState + 'static>(
         self,
         eval: impl Evaluation<S> + Sync + Copy + 'static,
-        human: fn(&S) -> S::Choice,
         count: bool,
     ) -> Box<dyn PlayerCreator<S>> {
         if count {
-            self.creator::<S, true>(eval, human)
+            self.creator::<S, true>(eval)
         } else {
-            self.creator::<S, false>(eval, human)
+            self.creator::<S, false>(eval)
         }
     }
 
@@ -73,12 +77,20 @@ impl PlayerKind {
     fn creator<S: GameState + 'static, const COUNT: bool>(
         self,
         eval: impl Evaluation<S> + Sync + Copy + 'static,
-        human: fn(&S) -> S::Choice,
     ) -> Box<dyn PlayerCreator<S>> {
         let make_alphabeta = move || alphabeta::<S, COUNT>(eval);
         let make_alphabeta_tt = move || alphabeta_tt::<S, COUNT>(eval);
         match self {
-            PlayerKind::Human => every_game(move || human),
+            PlayerKind::Human => every_game(|| S::human),
+            PlayerKind::Websocket(port) => {
+                // Bound once, so a client can already connect for the next game.
+                let listener = TcpListener::bind(("127.0.0.1", port))
+                    .unwrap_or_else(|e| panic!("Failed to listen on port {port}: {e}"));
+                every_game(move || {
+                    println!("Waiting for a player on ws://127.0.0.1:{port}");
+                    WebsocketPlayer(accept_websocket(&listener))
+                })
+            }
             PlayerKind::Randy(None) => every_game(|| randy(rng())),
             PlayerKind::Randy(Some(seed)) => Box::new(creator_from_seed(seed, randy)),
             PlayerKind::Minimax(depth) => {

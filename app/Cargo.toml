@@ -14,3 +14,6 @@ mancala.workspace = true
 five_in_row.workspace = true
 hive.workspace = true
 clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tungstenite.workspace = true

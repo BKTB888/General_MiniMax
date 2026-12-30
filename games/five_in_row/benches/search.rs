@@ -1,7 +1,10 @@
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use five_in_row::{eval, state::FiveInRowState};
 use general_minimax::{
-    player::search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    player::{
+        players::Player,
+        search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    },
     utils::position,
 };
 
@@ -31,7 +34,7 @@ fn search(c: &mut Criterion) {
         });
         let mut mm = minimax::<_, false>(eval).to_player(depth);
         group.bench_function(BenchmarkId::new("minimax", depth), |b| {
-            b.iter(|| mm(&state))
+            b.iter(|| mm.choose(&state))
         });
     }
     group.finish();

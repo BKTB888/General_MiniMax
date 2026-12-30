@@ -9,6 +9,7 @@ use five_in_row::state::FiveInRowState;
 use general_minimax::{
     player::{
         evals::{Score, stupid_eval},
+        players,
         search::{ABSearch, alphabeta_tt},
     },
     result::GameResult,
@@ -19,7 +20,7 @@ use rayon::prelude::*;
 
 type S = FiveInRowState;
 type Eval = Arc<dyn Fn(&S) -> Score + Send + Sync>;
-type Player = Box<dyn FnMut(&S) -> <S as GameState>::Choice>;
+type Player = Box<dyn players::Player<S>>;
 
 /// Random stones before the contestants take over.
 const OPENING_PLIES: u32 = 4;
@@ -85,7 +86,7 @@ impl Budget {
 /// The winning player, or `None` for a draw after `MAX_PLIES`. `players[p]` plays player `p`.
 fn play(mut state: S, mut players: [Player; 2]) -> Option<u8> {
     for _ in 0..MAX_PLIES {
-        let choice = players[state.current_player() as usize](&state);
+        let choice = players[state.current_player() as usize].choose(&state);
         state.try_move(choice).unwrap();
         if let Some(GameResult::Player(winner)) = state.get_result() {
             return Some(winner);

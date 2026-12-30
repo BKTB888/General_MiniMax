@@ -63,7 +63,7 @@ fn play(games: u64, duration: Duration) -> [Vec<Probe>; 4] {
                 break;
             }
             let choice = if ply % 2 == 0 {
-                randy_player(&state)
+                randy_player.choose(&state)
             } else {
                 let (choice, plain_probe) = iterate(&plain, &state, duration, next_depth_time);
                 let others = [

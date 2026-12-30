@@ -30,7 +30,7 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
         println!("Start:\n{state}");
     }
     let mut ply = 0;
-    loop {
+    let result = 'game: loop {
         for player in players.iter_mut() {
             if max_plies == Some(ply) {
                 if PRINT_RESULT {
@@ -39,10 +39,10 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
                     }
                     println!("No result after {ply} plies.");
                 }
-                return None;
+                break 'game None;
             }
 
-            let choice = player(&state);
+            let choice = player.choose(&state);
             state.try_move(choice).unwrap_or_else(|_| {
                 panic!(
                     "player {} chose an illegal move {choice}",
@@ -62,10 +62,15 @@ pub fn play<S: GameState, const PRINT_BOARD: bool, const PRINT_RESULT: bool>(
                     }
                     result.print();
                 }
-                return Some(result);
+                break 'game Some(result);
             }
         }
+    };
+
+    for player in players {
+        player.game_finished(&state);
     }
+    result
 }
 
 /// Plays `num_games` games from `start`, each with fresh players made by `creators` from the game

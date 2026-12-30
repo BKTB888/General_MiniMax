@@ -7,6 +7,8 @@ edition.workspace = true
 colored.workspace = true
 rand.workspace = true
 rayon.workspace = true
+serde_json.workspace = true
+tungstenite.workspace = true
 criterion = { workspace = true, optional = true }
 
 [dev-dependencies]

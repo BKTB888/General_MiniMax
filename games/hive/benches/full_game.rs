@@ -8,7 +8,7 @@ use general_minimax::{
     player::{
         evals::Evaluation,
         player_kind::PlayerKind,
-        players::{PlayerCreator, creator_from_seed, human, randy},
+        players::{PlayerCreator, creator_from_seed, randy},
     },
     state::GameState,
 };
@@ -72,7 +72,7 @@ fn table<S: GameState + 'static>(
             play_multiple(
                 &start,
                 std::array::from_fn(|seat| {
-                    PlayerKind::AlphabetaTT(depths[seat]).to_player_creator(eval, human, false)
+                    PlayerKind::AlphabetaTT(depths[seat]).to_player_creator(eval, false)
                 }),
                 1,
                 false,

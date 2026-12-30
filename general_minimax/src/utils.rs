@@ -20,7 +20,7 @@ pub fn position<S: GameState + 'static>(seed: u64, plies: u32) -> S {
     let mut player = creator_from_seed(seed, randy)(0);
     let mut state = S::default();
     for _ in 0..plies {
-        let choice = player(&state);
+        let choice = player.choose(&state);
         state.try_move(choice).unwrap();
         if state.get_result().is_some() {
             state.undo();

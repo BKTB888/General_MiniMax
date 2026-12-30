@@ -6,13 +6,17 @@ mod tests;
 pub use evaluation::{BasicEvaluator, eval};
 
 use arrayvec::ArrayVec;
-use general_minimax::{mixers::Splitmix, result::GameResult, state::GameState};
+use general_minimax::{
+    coordinate::Coordinate, mixers::Splitmix, result::GameResult, state::GameState,
+};
+use serde_json::{Map, Value, json};
 use smallvec::SmallVec;
 
 use crate::{
     bug::Bug,
-    hex_grid::{Direction, GRID_SIZE, Hex, HexSet, START_HEX, adjacent},
+    hex_grid::{Direction, GRID_SIZE, Hex, HexSet, START_HEX, adjacent, hex_to_loc},
     node::{Color, Node, UnderNode},
+    player,
 };
 
 /// Candidate moves held without a heap allocation.
@@ -698,6 +702,11 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>
     }
 }
 
+fn hex_json(hex: Hex) -> Value {
+    let Coordinate(column, row) = hex_to_loc(hex);
+    json!({ "column": column, "row": row })
+}
+
 /// The key of a `bug` of `color` at `height` on `hex`.
 fn zobrist_key(hex: Hex, bug: Bug, color: Color, height: u8) -> u64 {
     let idx = u64::from(hex) << 16 | u64::from(height) << 8 | (bug as u64) << 1 | color as u64;
@@ -822,5 +831,53 @@ impl<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool> GameState
             }
             Turn::Pass => {}
         }
+    }
+
+    fn human(&self) -> Turn {
+        player::human(self)
+    }
+
+    fn board_json(&self) -> Value {
+        let tile = |node: Node, hex: Hex, height: u8| {
+            let (bug, owner) = (node.bug(), node.color() as u8);
+            json!({
+                // The same wherever the piece moves.
+                "id": u32::from(owner) << 8 | (bug as u32) << 4 | u32::from(node.bug_num()),
+                "bug": format!("{bug:?}"),
+                "owner": owner,
+                "at": hex_json(hex),
+                "height": height - 1,
+            })
+        };
+        let tops = self.occupied_hexes.iter().flatten();
+        let tops = tops.map(|&hex| tile(self.node(hex), hex, self.height(hex)));
+        let covered = self.underworld.iter();
+        let covered = covered.map(|under| tile(under.node, under.hex, under.height));
+
+        let reserves = [0, 1].map(|player| {
+            self.unplaced(player)
+                .map(|(bug, count)| (format!("{bug:?}"), json!(count)))
+                .collect::<Map<_, _>>()
+        });
+        let moves = self.candidate_moves().into_iter().map(|turn| match turn {
+            Turn::Place(to, bug) => {
+                json!({ "type": "Place", "bug": format!("{bug:?}"), "to": hex_json(to) })
+            }
+            Turn::Move(from, to) => {
+                json!({ "type": "Move", "from": hex_json(from), "to": hex_json(to) })
+            }
+            Turn::Pass => json!({ "type": "Pass" }),
+        });
+        let last_move = match self.turn_history.last() {
+            Some(&(Turn::Place(to, _) | Turn::Move(_, to))) => hex_json(to),
+            Some(Turn::Pass) | None => Value::Null,
+        };
+        json!({
+            "type": "Hive",
+            "tiles": tops.chain(covered).collect::<Vec<_>>(),
+            "reserves": reserves,
+            "moves": moves.collect::<Vec<_>>(),
+            "lastMove": last_move,
+        })
     }
 }

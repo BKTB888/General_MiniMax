@@ -1,6 +1,9 @@
 use criterion::{BatchSize, BenchmarkId, Criterion, criterion_group, criterion_main};
 use general_minimax::{
-    player::search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    player::{
+        players::Player,
+        search::{ABSearch, Search, alphabeta, alphabeta_tt, minimax},
+    },
     utils::position,
 };
 use hive::{eval, state::HiveState};
@@ -58,7 +61,7 @@ fn set<const MOSQUITO: bool, const LADYBUG: bool, const PILLBUG: bool>(
         // Depth 4 would take about half a minute a search.
         if depth <= 3 {
             let mut mm = minimax::<_, false>(eval).to_player(depth);
-            group.bench_function(BenchmarkId::new("minimax", depth), |b| b.iter(|| mm(&state)));
+            group.bench_function(BenchmarkId::new("minimax", depth), |b| b.iter(|| mm.choose(&state)));
         }
     }
     group.finish();

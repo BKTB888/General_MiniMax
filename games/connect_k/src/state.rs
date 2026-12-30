@@ -9,6 +9,7 @@ use general_minimax::{
     result::{GameResult, get_player_color},
     state::GameState,
 };
+use serde_json::{Value, json};
 
 /// `(col, row)`, signed so it can step off the board.
 type Pos = C<isize, isize>;
@@ -127,6 +128,19 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
         self.result = None;
         self.player = self.player.checked_sub(1).unwrap_or(NUM_P - 1);
         self.hash ^= zobrist_cell_key(col as u64, row as u64, self.player as u64);
+    }
+
+    fn board_json(&self) -> Value {
+        // Each column's discs from the bottom up, without the empty cells above them.
+        let columns = self.cells.each_ref().map(|column| {
+            column.iter().flatten().collect::<Vec<_>>()
+        });
+        json!({
+            "type": "Connect4",
+            "columns": columns.as_slice(),
+            "moves": self.candidate_moves().as_slice(),
+            "lastMove": self.move_stack.last(),
+        })
     }
 }
 
