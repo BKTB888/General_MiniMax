@@ -1,5 +1,6 @@
 use std::{
     net::{TcpListener, TcpStream},
+    sync::Arc,
     thread,
 };
 
@@ -20,14 +21,27 @@ use serde::Deserialize;
 use tungstenite::WebSocket;
 
 /// Plays a game with every browser that connects to `address`, such as `0.0.0.0:9001` for port
-/// 9001 on every network this computer is on. Never returns.
+/// 9001 on every network this computer is on. Hangs up on browsers that would make more games
+/// than this computer has cores. Never returns.
 pub fn serve(address: &str) {
     let listener = TcpListener::bind(address)
         .unwrap_or_else(|e| panic!("Failed to listen on {address}: {e}"));
-    println!("Waiting for players on ws://{address}");
+    let max_games = thread::available_parallelism().map_or(1, |cores| cores.get());
+    println!("Waiting for players on ws://{address}, up to {max_games} at a time");
+
+    // Every running game holds a clone, which is dropped even when its thread unwinds.
+    let running = Arc::new(());
     for stream in listener.incoming().flatten() {
+        // One of the references is `running` itself.
+        if Arc::strong_count(&running) - 1 >= max_games {
+            continue;
+        }
+        let place = Arc::clone(&running);
         // A game blocks while its player thinks, so each one gets a thread.
-        thread::spawn(|| play_game(stream));
+        thread::spawn(move || {
+            let _place = place;
+            play_game(stream);
+        });
     }
 }
 
