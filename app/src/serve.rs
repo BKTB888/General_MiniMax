@@ -76,9 +76,9 @@ enum Strength {
 fn start_game(setup: Setup, socket: WebSocket<TcpStream>) {
     let seat = if setup.player_starts { 0 } else { 1 };
     let player_kind = match setup.strength {
-        Strength::Easy => PlayerKind::Alphabeta(1),
-        Strength::Medium => PlayerKind::Alphabeta(3),
-        Strength::Hard => PlayerKind::IterativeTT(1000),
+        Strength::Easy => PlayerKind::IterativeTT(500),
+        Strength::Medium => PlayerKind::IterativeTT(1000),
+        Strength::Hard => PlayerKind::IterativeTT(2000),
     };
     match setup.game {
         Game::Connect4 => {
