@@ -76,7 +76,9 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
     type Choice = u8;
     type Moves = ArrayVec<u8, { AS_USIZE::<M> }>;
     const NUM_P: u8 = NUM_P;
-    const TT_BITS: u8 = 16;
+    // 16 makes Connect 4 games against `randy` at `alphabeta-tt:12` 64% slower; 22 and 24 are
+    // no faster.
+    const TT_BITS: u8 = 20;
 
     unsafe fn make_move(&mut self, choice: Self::Choice) {
         debug_assert!(self.result.is_none() && self.is_valid(choice));

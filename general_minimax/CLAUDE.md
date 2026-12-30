@@ -6,15 +6,15 @@
 in buckets of 3 slots, or `1 << bits` through `alphabeta_tt_sized`. Entries keep their full
 hash. A new position evicts the slot worth least, where worth is depth minus age in plies
 (`GameState::ply`). A bucket is written on its first store, with one bit per bucket marking the
-written ones, so a new table costs a few µs even at 22 bits; writing every slot took 69 µs at
-18 bits. `alphabeta_tt` builds one table per player, kept for the whole game.
+written ones, so a new table costs under 1 µs; writing every slot took 68 µs at 18 bits
+(`567a3d5` vs `5683bf7`, `measurements/tt.sh`). `alphabeta_tt` builds one table per player, kept for the whole game.
 `alphabeta_with_table` takes any `Table`, so another layout runs the same search.
 
-It replaced an unbounded `HashMap`. Against `randy` it beats the HashMap in Connect 4 and
-trails it by 15-20% in five in a row. Between two table players it trails by 5% in Connect 4
-and 12-18% in five in a row, until a game is long enough for the HashMap to outgrow memory
-(see `games/five_in_row/CLAUDE.md`). It is kept for that bound and for the ideas below that
-need a fixed size.
+It replaced an unbounded `HashMap`. In five in a row the 22-bit table trails the HashMap by 10%
+against `randy` and by 4-11% between two table players, until a game is long enough for the
+HashMap to outgrow memory (`ac1bc86` vs `8262296`, `measurements/tt.sh`, see
+`games/five_in_row/CLAUDE.md`). Connect 4 hasn't been compared since it got its own evaluation
+(`644595c`). The table is kept for that bound and for the ideas below that need a fixed size.
 
 Open questions:
 - Why the table is slower per node than the HashMap once it holds the search. A guess: a
@@ -39,7 +39,8 @@ Here the generation is `GameState::ply`, which grows every move rather than ever
 worth is `depth - age` in plies. Stockfish's weight (about 4 per ply for us) made
 `alphabeta-tt:12` take 47 ms instead of 25: in Connect 4 the last search's deep entries are
 what the next search reuses most. Letting any newer entry beat any older one was worse still
-(54 ms). Details come from reading Stockfish's `tt.cpp` and change between versions; the
+(54 ms). These timings come from uncommitted experiments with Connect 4's `stupid_eval`, to be
+re-measured on the current code through `Table`. Details come from reading Stockfish's `tt.cpp` and change between versions; the
 thesis cites Stockfish 19 (`sf_19`, commit `edb0d9d`). Its probe doesn't refresh a found
 entry's generation, though older versions did. Rapfi (a gomoku engine, `dhbloo/rapfi`)
 refreshes it; this table doesn't.
@@ -62,4 +63,5 @@ refreshes it; this table doesn't.
 - Prefetch the child's bucket right after `make_move`. Little to gain while the search probes
   right after the move, with no work in between to hide the wait.
 
-Tried without a clear gain: 64-byte buckets of 20-byte slots with 32-bit keys.
+Tried without a clear gain: 64-byte buckets of 20-byte slots with 32-bit keys. Neither the code
+nor the numbers were kept; to be re-measured through `Table`.

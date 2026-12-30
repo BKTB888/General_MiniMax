@@ -1,20 +1,28 @@
 # connect_k
 
-Connect 4 uses a 16-bit table (1.5 MiB). Its games never fill it: between two table players
-(`alphabeta-tt:11` vs `alphabeta-tt:12`) the HashMap stays at 10 MB, and the table trails it
-by 5%.
+## Transposition table size
+
+Connect 4 uses a 20-bit table (26 MiB). With its own evaluation a game fills smaller tables:
+16 bits makes games 64% slower, and 22 or 24 bits are no faster than 20. Measured by
+`measurements/tt.sh` on `d4a0def` with `TT_BITS` rewritten, `measurements/RESULTS.md` steps
+239–257 (one run each):
+
+| | 14 bits | 16 bits | 18 bits | 20 bits | 22 bits | 24 bits |
+|---|---|---|---|---|---|---|
+| randy vs tt:12, per game | 6.84 s | 4.32 s | 3.06 s | 2.63 s | 2.65 s | 2.57 s |
+| tt:11 vs tt:12 | 5.59 s | 3.84 s | 2.92 s | 2.73 s | 2.85 s | 2.86 s |
+| peak memory, randy vs tt:12 | 2 MiB | 5 MiB | 8 MiB | 26 MiB | 98 MiB | 387 MiB |
+
+Measurements made before `644595c` used `stupid_eval`, which scored every unfinished position
+the same; their games were much shorter and never filled a 16-bit table.
 
 ## Measuring
 
-Against a seeded random player:
-
 ```
-cargo run --release -p app -- connect4 --p1 randy:42 --p2 iterative-tt:10 --games 30   # average the printed Depth
 cargo run --release -p app -- connect4 --p1 randy:42 --p2 alphabeta-tt:12 --games 10
-cargo run --release -p app -- connect4 --p1 randy:42 --p2 alphabeta-tt:6 --games 1000
+cargo run --release -p app -- connect4 --p1 alphabeta-tt:11 --p2 alphabeta-tt:12
+cargo run --release -p app -- connect4 --p1 randy:42 --p2 iterative-tt:10 --games 30
 ```
 
-| | iterative-tt:10 depth | alphabeta-tt:12 | alphabeta-tt:6 |
-|---|---|---|---|
-| HashMap (`bit-line-map`) | 10.74 | 26.6 ms | 193 µs |
-| Fixed table, 16 bits | 10.61 | 25.6 ms | 172 µs |
+Against `randy`, `iterative-tt:10` wins in about 25 ms a game, too quickly for its depth to
+compare tables.
