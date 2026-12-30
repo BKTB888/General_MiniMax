@@ -7,12 +7,13 @@ in buckets of 3 slots, or `1 << bits` through `alphabeta_tt_sized`. Entries keep
 hash. A new position evicts the slot worth least, where worth is depth minus age in plies
 (`GameState::ply`). A bucket is written on its first store, with one bit per bucket marking the
 written ones, so a new table costs under 1 µs; writing every slot took 68 µs at 18 bits
-(`567a3d5` vs `5683bf7`, `measurements/tt.sh`). `alphabeta_tt` builds one table per player, kept for the whole game.
+(`567a3d5` vs `5683bf7`, by `measurements/tt.sh` in the thesis repo, `general-minimax-thesis`).
+`alphabeta_tt` builds one table per player, kept for the whole game.
 `alphabeta_with_table` takes any `Table`, so another layout runs the same search.
 
 It replaced an unbounded `HashMap`. In five in a row the 22-bit table trails the HashMap by 10%
 against `randy` and by 4-11% between two table players, until a game is long enough for the
-HashMap to outgrow memory (`ac1bc86` vs `8262296`, `measurements/tt.sh`, see
+HashMap to outgrow memory (`ac1bc86` vs `8262296`, the same script, see
 `games/five_in_row/CLAUDE.md`). Connect 4 hasn't been compared since it got its own evaluation
 (`644595c`). The table is kept for that bound and for the ideas below that need a fixed size.
 

@@ -2,7 +2,4 @@
 /.idea
 # samply output
 profile.json.gz
-/szakdolgozat
 .DS_Store
-/measurements
-/nokamute_match

@@ -26,8 +26,8 @@ cargo run --release -p app -- five-in-row --p1 alphabeta-tt:4 --p2 alphabeta-tt:
 cargo run --release -p app -- five-in-row --p1 alphabeta-tt:4 --p2 alphabeta-tt:6 --games 1
 ```
 
-Time per game and peak memory on an 8 GB M3, one run each, by `measurements/tt.sh`
-(`measurements/RESULTS.md` steps 219–234). The HashMap is `ac1bc86`, the table `8262296` with
+Time per game and peak memory on an 8 GB M3, one run each, by `measurements/tt.sh` in the
+thesis repo, `general-minimax-thesis` (`measurements/RESULTS.md` steps 219–234). The HashMap is `ac1bc86`, the table `8262296` with
 `TT_BITS` rewritten; the HashMap's `tt:4 vs tt:6` waits for a run with a memory cap:
 
 | | HashMap | 18 bits | 20 bits | 22 bits | 24 bits |

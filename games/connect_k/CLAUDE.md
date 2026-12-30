@@ -3,9 +3,9 @@
 ## Transposition table size
 
 Connect 4 uses a 20-bit table (26 MiB). With its own evaluation a game fills smaller tables:
-16 bits makes games 64% slower, and 22 or 24 bits are no faster than 20. Measured by
-`measurements/tt.sh` on `d4a0def` with `TT_BITS` rewritten, `measurements/RESULTS.md` steps
-239–257 (one run each):
+16 bits makes games 64% slower, and 22 or 24 bits are no faster than 20. Measured by the thesis
+repo's (`general-minimax-thesis`) `measurements/tt.sh` on `d4a0def` with `TT_BITS` rewritten,
+steps 239–257 of `measurements/RESULTS.md` there (one run each):
 
 | | 14 bits | 16 bits | 18 bits | 20 bits | 22 bits | 24 bits |
 |---|---|---|---|---|---|---|
