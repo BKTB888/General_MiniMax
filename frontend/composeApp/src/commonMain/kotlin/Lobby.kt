@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -18,9 +19,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,21 +33,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
-/** The first screen: pick a game, an opponent and who starts. */
+/** The first screen: pick a game, how long the engine thinks and who starts. */
 @Composable
 fun Lobby(onStart: (GameSetup) -> Unit) {
     var game by remember { mutableStateOf(GameKind.Connect4) }
-    var strength by remember { mutableStateOf(Strength.Medium) }
+    var thinkMs by remember { mutableIntStateOf(500) }
     var playerStarts by remember { mutableStateOf(true) }
 
     Table(game) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val wide = maxWidth >= 720.dp
-            val start = { onStart(GameSetup(game, strength, playerStarts)) }
+            val start = { onStart(GameSetup(game, thinkMs, playerStarts)) }
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())
@@ -61,9 +68,7 @@ fun Lobby(onStart: (GameSetup) -> Unit) {
                 GamePicker(game, columns = if (wide) 4 else 2, onPick = { game = it })
 
                 val choices: @Composable (Modifier) -> Unit = { modifier ->
-                    Choice("Opponent", Strength.entries, strength, { it.label }, modifier) {
-                        strength = it
-                    }
+                    ThinkTime(thinkMs, if (wide) Modifier.width(320.dp) else modifier) { thinkMs = it }
                     Choice(
                         "First move",
                         listOf(true, false),
@@ -132,6 +137,30 @@ private fun GameCard(
         )
         Text(game.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(game.goal, fontSize = 15.sp, lineHeight = 19.sp)
+    }
+}
+
+/** A slider over `THINK_TIMES`. */
+@Composable
+private fun ThinkTime(thinkMs: Int, modifier: Modifier, onChange: (Int) -> Unit) {
+    val ink = LocalContentColor.current
+    Column(modifier) {
+        Text("The engine thinks for up to $thinkMs ms", fontSize = 17.sp)
+        Slider(
+            value = THINK_TIMES.indexOf(thinkMs).toFloat(),
+            onValueChange = { onChange(THINK_TIMES[it.roundToInt()]) },
+            modifier = Modifier.semantics { contentDescription = "Engine thinking time" },
+            valueRange = 0f..THINK_TIMES.lastIndex.toFloat(),
+            // The stops between both ends.
+            steps = THINK_TIMES.size - 2,
+            colors = SliderDefaults.colors(
+                thumbColor = ink,
+                activeTrackColor = ink,
+                inactiveTrackColor = ink.copy(alpha = 0.25f),
+                activeTickColor = ink.copy(alpha = 0f),
+                inactiveTickColor = ink,
+            ),
+        )
     }
 }
 

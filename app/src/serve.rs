@@ -49,12 +49,16 @@ fn read_setup(socket: &mut WebSocket<TcpStream>) -> Option<Setup> {
     serde_json::from_str(&receive_text(socket)).ok()
 }
 
+/// Keeps a browser from making the engine think for hours.
+const MAX_THINK_MS: u64 = 5000;
+
 /// What the player chose in the lobby.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Setup {
     game: Game,
-    strength: Strength,
+    /// How long the engine thinks per move, up to `MAX_THINK_MS`.
+    think_ms: u64,
     player_starts: bool,
 }
 
@@ -66,20 +70,9 @@ enum Game {
     Hive,
 }
 
-#[derive(Deserialize)]
-enum Strength {
-    Easy,
-    Medium,
-    Hard,
-}
-
 fn start_game(setup: Setup, socket: WebSocket<TcpStream>) {
     let seat = if setup.player_starts { 0 } else { 1 };
-    let player_kind = match setup.strength {
-        Strength::Easy => PlayerKind::IterativeTT(500),
-        Strength::Medium => PlayerKind::IterativeTT(1000),
-        Strength::Hard => PlayerKind::IterativeTT(2000),
-    };
+    let player_kind = PlayerKind::IterativeTT(setup.think_ms.min(MAX_THINK_MS));
     match setup.game {
         Game::Connect4 => {
             play_against::<ConnectKState<6, 7>>(socket, seat, player_kind, connect_k::eval)

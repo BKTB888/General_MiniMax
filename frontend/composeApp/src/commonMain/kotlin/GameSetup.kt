@@ -5,15 +5,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class GameSetup(
     val game: GameKind,
-    val strength: Strength,
+    /** How long the engine thinks per move. */
+    val thinkMs: Int,
     val playerStarts: Boolean,
 )
 
-enum class Strength(val label: String) {
-    Easy("Easy"),
-    Medium("Medium"),
-    Hard("Hard"),
-}
+/** The times to pick from. The server allows no more than the last one. */
+val THINK_TIMES = listOf(1, 5, 20, 100, 500, 1000, 2000, 5000)
 
 /** The background a game is played on, and the colour of text on it. */
 data class TableColors(val surface: Color, val ink: Color)
