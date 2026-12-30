@@ -12,10 +12,10 @@ fun main() {
     }
 }
 
-/** The computer that served the page also runs the engine. A page over https needs wss. */
+/** The engine's address: `/engine` next to a page over https, port 9001 of the same computer otherwise. */
 @OptIn(ExperimentalWasmJsInterop::class)
 private fun serverAddress(): String =
-    js("(location.protocol === 'https:' ? 'wss://' : 'ws://') + location.hostname + ':9001'")
+    js("location.protocol === 'https:' ? 'wss://' + location.host + '/engine' : 'ws://' + location.hostname + ':9001'")
 
 @OptIn(ExperimentalWasmJsInterop::class)
 private fun prefersReducedMotion(): Boolean =

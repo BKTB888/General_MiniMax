@@ -29,7 +29,7 @@ cd frontend && ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
 ```
 
 Only browsers on the same computer can connect, unless `serve` is given another address to listen on, such as `serve 0.0.0.0:9001`.
-The page looks for the engine on port 9001 of the computer it was loaded from.
+The page looks for the engine on port 9001 of the computer it was loaded from, or at `/engine` of the same address when it was loaded over https.
 
 `--games` plays several games and prints how often each result came up and the time per game, `--parallel` spreads them over all cores (not with a human or websocket player).
 `--print-board` shows the board after every move, `--print-result` the final board of every game.
