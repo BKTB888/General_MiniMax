@@ -1,68 +1,227 @@
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.hole
+import resources.in_hand
+import resources.sow_back
+import resources.sow_fast
+import resources.sow_next
+import resources.sow_pause
+import resources.sow_play
 
 val WOOD = Color(0xFF8A4B2A)
 val PIT = Color(0xFF55290F)
 val SEEDS = listOf(Color(0xFFE8B23A), Color(0xFFF3EBDD), Color(0xFF3F9C8F), Color(0xFFE05A47))
 private val OWN_WOOD = Color(0xFFA9633A)
 private val GOLD = Color(0xFFFFD98A)
+private val TURQUOISE = Color(0xFF5FE3D0)
 
 // Sizes in units of the board standing upright, with the player's half at the bottom.
 private const val WIDTH = 3.2f
 private const val LENGTH = 8f
 private const val PIT_RADIUS = 0.4f
 
-/** The board, upright in a tall space and lying with the player's half on the right in a wide one. */
+/** How fast a move is shown. */
+private enum class Pace { Paused, Normal, Fast }
+
+/** How long the end of a move is shown before the next one. */
+private const val REST_MILLIS = 600L
+
+/**
+ * The board and the buttons that show the last move seed by seed. Every move starts paused.
+ * `onSown` is called when it has been shown.
+ */
 @Composable
-fun MancalaBoard(state: MancalaState, onMove: (Int) -> Unit, modifier: Modifier) {
-    val still = LocalReducedMotion.current || state.ply == 0
-    var frame by remember(state.ply) { mutableIntStateOf(if (still) state.frames.lastIndex else 0) }
-    LaunchedEffect(state.ply) {
+fun MancalaBoard(
+    state: MancalaState,
+    onMove: (Int) -> Unit,
+    onSown: () -> Unit,
+    modifier: Modifier,
+) {
+    var frame by remember(state.ply) { mutableIntStateOf(0) }
+    var pace by remember(state.ply) { mutableStateOf(Pace.Paused) }
+    val sowing = frame < state.frames.lastIndex
+    LaunchedEffect(state.ply, pace) {
+        val millis = when (pace) {
+            Pace.Paused -> return@LaunchedEffect
+            Pace.Normal -> state.frameMillis.toLong()
+            Pace.Fast -> 50L
+        }
         while (frame < state.frames.lastIndex) {
-            delay(state.frameMillis.toLong())
+            delay(millis)
             frame++
         }
     }
+    LaunchedEffect(state.ply, sowing) {
+        if (!sowing) {
+            delay(REST_MILLIS)
+            onSown()
+        }
+    }
+
+    Column(
+        modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Holes(state, frame, onMove, Modifier.weight(1f))
+        Text(stringResource(Res.string.in_hand, state.hand(frame)), fontSize = 20.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepButton(StepIcon.Back, Res.string.sow_back, enabled = frame > 0) {
+                pace = Pace.Paused
+                frame--
+            }
+            StepButton(StepIcon.Pause, Res.string.sow_pause, sowing, pace == Pace.Paused) {
+                pace = Pace.Paused
+            }
+            StepButton(StepIcon.Next, Res.string.sow_next, sowing) {
+                pace = Pace.Paused
+                frame++
+            }
+            // Parts the buttons that step from the ones that play.
+            Spacer(Modifier.width(12.dp))
+            StepButton(StepIcon.Play, Res.string.sow_play, sowing, pace == Pace.Normal) {
+                pace = Pace.Normal
+            }
+            StepButton(StepIcon.Fast, Res.string.sow_fast, sowing, pace == Pace.Fast) {
+                pace = Pace.Fast
+            }
+        }
+    }
+}
+
+private enum class StepIcon { Back, Pause, Next, Play, Fast }
+
+/** An icon that is filled in while it is the `current` one. `label` is for screen readers. */
+@Composable
+private fun StepButton(
+    icon: StepIcon,
+    label: StringResource,
+    enabled: Boolean,
+    current: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val ink = LocalContentColor.current
+    val surface = GameKind.Mancala.colors().surface
+    val filled = enabled && current
+    val shape = RoundedCornerShape(12.dp)
+    val description = stringResource(label)
+    Canvas(
+        Modifier
+            .size(52.dp)
+            .alpha(if (enabled) 1f else 0.3f)
+            .clip(shape)
+            .background(if (filled) ink else Color.Transparent)
+            .border(2.dp, ink, shape)
+            .semantics {
+                contentDescription = description
+                selected = filled
+            }
+            .clickable(enabled, role = Role.Button, onClick = onClick),
+    ) {
+        drawStepIcon(icon, if (filled) surface else ink)
+    }
+}
+
+private fun DrawScope.drawStepIcon(icon: StepIcon, color: Color) {
+    // In parts of the button's width, from its middle.
+    fun at(x: Float, y: Float) = center + Offset(x, y) * size.width
+    fun bar(x: Float) = drawRect(color, at(x - 0.04f, -0.17f), Size(0.08f, 0.34f) * size.width)
+    fun triangle(back: Float, tip: Float) {
+        val path = Path().apply {
+            at(back, -0.17f).let { moveTo(it.x, it.y) }
+            at(tip, 0f).let { lineTo(it.x, it.y) }
+            at(back, 0.17f).let { lineTo(it.x, it.y) }
+            close()
+        }
+        drawPath(path, color)
+    }
+    when (icon) {
+        StepIcon.Back -> {
+            bar(-0.14f)
+            triangle(0.16f, -0.1f)
+        }
+        StepIcon.Pause -> {
+            bar(-0.09f)
+            bar(0.09f)
+        }
+        StepIcon.Next -> {
+            triangle(-0.16f, 0.1f)
+            bar(0.14f)
+        }
+        StepIcon.Play -> triangle(-0.11f, 0.17f)
+        StepIcon.Fast -> {
+            triangle(-0.2f, 0.01f)
+            triangle(0.01f, 0.22f)
+        }
+    }
+}
+
+/**
+ * The board at `frame`, upright in a tall space and lying with the player's half on the right in a
+ * wide one.
+ */
+@Composable
+private fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modifier) {
     val holes = state.frames[frame]
     val sowing = frame < state.frames.lastIndex
-    val previous = state.frames.getOrNull(frame - 1)
     // Only while sowing, since the holes that can be played are ringed the same way after it.
-    val justFilled =
-        if (sowing) previous?.let { before -> holes.indices.find { holes[it] > before[it] } } else null
+    val changed = if (sowing && frame > 0) state.changed(frame) else null
+    // The hole the move started from.
+    val picked = if (sowing) state.changed(0) else null
 
     val text = rememberTextMeasurer()
     val style = LocalTextStyle.current
@@ -100,8 +259,8 @@ fun MancalaBoard(state: MancalaState, onMove: (Int) -> Unit, modifier: Modifier)
                     val (x, y) = holeCenter(hole, state.seat)
                     val center = place(x, y) * u
                     val isStore = hole == 3 || hole == 10
+                    val store = box(2.1f, 0.84f) * u
                     if (isStore) {
-                        val store = box(2.1f, 0.84f) * u
                         drawRoundRect(
                             PIT,
                             center - Offset(store.width / 2, store.height / 2),
@@ -112,9 +271,19 @@ fun MancalaBoard(state: MancalaState, onMove: (Int) -> Unit, modifier: Modifier)
                         drawCircle(PIT, u * PIT_RADIUS, center)
                     }
                     drawSeeds(holes[hole], hole, center, u)
-                    if (hole == justFilled || (state.playerToMove && !sowing && hole in state.moves)) {
-                        if (!isStore) {
-                            drawCircle(GOLD, u * PIT_RADIUS, center, style = Stroke(u * 0.05f))
+                    val ringColor = when {
+                        hole == changed -> GOLD
+                        hole == picked -> TURQUOISE
+                        state.playerToMove && !sowing && hole in state.moves -> GOLD
+                        else -> null
+                    }
+                    if (ringColor != null) {
+                        val ring = Stroke(u * 0.05f)
+                        if (isStore) {
+                            val corner = center - Offset(store.width / 2, store.height / 2)
+                            drawRoundRect(ringColor, corner, store, CornerRadius(u * 0.42f), ring)
+                        } else {
+                            drawCircle(ringColor, u * PIT_RADIUS, center, style = ring)
                         }
                     }
 
@@ -138,12 +307,13 @@ fun MancalaBoard(state: MancalaState, onMove: (Int) -> Unit, modifier: Modifier)
                 if (hole == 3 || hole == 10) continue
                 val (x, y) = holeCenter(hole, state.seat)
                 val corner = place(x, y) - Offset(PIT_RADIUS, PIT_RADIUS)
+                val description = stringResource(Res.string.hole, holes[hole])
                 Box(
                     Modifier
                         .offset(unit * corner.x, unit * corner.y)
                         .size(unit * PIT_RADIUS * 2)
                         .clip(CircleShape)
-                        .semantics { contentDescription = "Hole with ${holes[hole]} seeds" }
+                        .semantics { contentDescription = description }
                         .clickable(enabled = state.playerToMove && !sowing && hole in state.moves) {
                             onMove(hole)
                         },

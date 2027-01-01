@@ -40,6 +40,9 @@ import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.paper
 
 /** The colours of pen on squared paper. */
 class PaperColors(dark: Boolean) {
@@ -89,6 +92,7 @@ fun FiveInRowBoard(state: FiveInRowState, onMove: (Cell) -> Unit, modifier: Modi
 
     val pen = remember(state.ply) { Animatable(0f) }
     val reducedMotion = LocalReducedMotion.current
+    val description = stringResource(Res.string.paper, state.stones.size)
     LaunchedEffect(pen) {
         if (reducedMotion) pen.snapTo(1f) else pen.animateTo(1f, tween(280))
     }
@@ -98,7 +102,7 @@ fun FiveInRowBoard(state: FiveInRowState, onMove: (Cell) -> Unit, modifier: Modi
             .fillMaxSize()
             .clipToBounds()
             .onSizeChanged { size = it.toSize() }
-            .semantics { contentDescription = "Squared paper with ${state.stones.size} marks" }
+            .semantics { contentDescription = description }
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 val from = cursor ?: state.lastMove ?: Cell(0, 0)

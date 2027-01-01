@@ -7,6 +7,14 @@
     <style>
         html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     </style>
+    <script>
+        // Lets the app choose its language: window.__customLocale, when set, replaces the browser's.
+        const languages = Object.getOwnPropertyDescriptor(Navigator.prototype, "languages");
+        Object.defineProperty(Navigator.prototype, "languages", {
+            ...languages,
+            get() { return window.__customLocale ? [window.__customLocale] : languages.get.call(this); },
+        });
+    </script>
     <script src="composeApp.js" defer></script>
 </head>
 <body></body>

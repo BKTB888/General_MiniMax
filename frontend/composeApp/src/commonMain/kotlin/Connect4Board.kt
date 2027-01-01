@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.drop_disc
 
 private const val COLUMNS = 7
 private const val ROWS = 6
@@ -43,7 +46,7 @@ fun Connect4Board(state: Connect4State, onMove: (Int) -> Unit, modifier: Modifie
     val fall = remember(state.ply) {
         Animatable(if (state.lastMove == null || reducedMotion) 1f else 0f)
     }
-    LaunchedEffect(fall) { fall.animateTo(1f, tween(600, easing = EaseOutBounce)) }
+    LaunchedEffect(fall) { fall.animateTo(1f, tween(state.animationMillis, easing = EaseOutBounce)) }
 
     Box(modifier.aspectRatio(COLUMNS / (ROWS + 1f))) {
         Canvas(Modifier.fillMaxSize()) {
@@ -73,10 +76,11 @@ private fun ColumnTarget(
     val interactions = remember { MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
+    val description = stringResource(Res.string.drop_disc, column + 1)
     Canvas(
         modifier
             .fillMaxHeight()
-            .semantics { contentDescription = "Drop a disc in column ${column + 1}" }
+            .semantics { contentDescription = description }
             .clickable(interactions, indication = null, enabled = playable, onClick = onClick),
     ) {
         if (playable && (hovered || focused)) {

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_game">Válassz játékot</string>
+    <string name="first_move">Ki kezd?</string>
+    <string name="you">Te</string>
+    <string name="engine">Gép</string>
+    <string name="thinking_time">A gép gondolkodási ideje</string>
+    <string name="thinks_for">A gép legfeljebb %1$d ms-ig gondolkodik</string>
+    <string name="play">Játék</string>
+
+    <string name="connect4_title">Négy egy sorban</string>
+    <string name="connect4_goal">Rakj ki négy korongot egy sorban</string>
+    <string name="mancala_title">Mancala</string>
+    <string name="mancala_goal">Ürítsd ki előbb a saját oldalad</string>
+    <string name="five_in_row_title">Amőba</string>
+    <string name="five_in_row_goal">Rakj ki öt jelet egy sorban</string>
+    <string name="hive_title">Hive</string>
+    <string name="hive_goal">Kerítsd be a méhkirálynőt</string>
+
+    <string name="connecting">Kapcsolódás a géphez</string>
+    <string name="play_again">Új játék</string>
+    <string name="leave_game">Kilépés</string>
+    <string name="your_turn">Te jössz</string>
+    <string name="engine_turn">A gép jön</string>
+    <string name="draw">Döntetlen</string>
+    <string name="you_won">Nyertél</string>
+    <string name="engine_won">A gép nyert</string>
+    <string name="problem_ended">A gép bontotta a kapcsolatot.</string>
+    <string name="problem_unreachable">A gép nem érhető el itt: %1$s</string>
+    <string name="problem_lost">Megszakadt a kapcsolat a géppel.</string>
+
+    <string name="drop_disc">Korong bedobása, %1$d. oszlop</string>
+    <string name="hole">Gödör %1$d maggal</string>
+    <string name="paper">Kockás papír %1$d jellel</string>
+
+    <string name="pass">Passz, nincs lépésed</string>
+    <string name="put_here">Tedd ide</string>
+    <string name="queen">Méhkirálynő</string>
+    <string name="grasshopper">Szöcske</string>
+    <string name="spider">Pók</string>
+    <string name="ant">Hangya</string>
+    <string name="beetle">Bogár</string>
+    <string name="own_tile">Saját %1$s</string>
+    <string name="engine_tile">Ellenséges %1$s</string>
+    <string name="reserve">%1$s, még %2$d darab</string>
+
+    <string name="rules">Szabályok</string>
+    <string name="close">Bezárás</string>
+    <string name="in_hand">Magok a kézben: %1$d</string>
+    <string name="sow_back">Egy lépéssel vissza</string>
+    <string name="sow_pause">Szünet</string>
+    <string name="sow_play">Lejátszás</string>
+    <string name="sow_fast">Gyors lejátszás</string>
+    <string name="sow_next">Következő lépés</string>
+    <string name="you_sow">Te vetsz</string>
+    <string name="engine_sows">A gép vet</string>
+
+    <string-array name="connect4_rules">
+        <item>Felváltva dobtok egy-egy korongot a hét oszlop egyikébe. A korong a legalsó szabad helyre esik.</item>
+        <item>Az nyer, aki először rak ki négyet a saját korongjaiból egy sorban: vízszintesen, függőlegesen vagy átlósan.</item>
+        <item>Ha előbb betelik a tábla, döntetlen.</item>
+    </string-array>
+
+    <string-array name="mancala_rules">
+        <item>A táblán tizenkét gödör van, mindegyikben hat mag, a két végén pedig egy-egy hosszú gyűjtő. A világosabb fele a tiéd.</item>
+        <item>Amikor te jössz, válassz egy gödröt a saját feleden. Kiveszed belőle az összes magot, és egyesével a következő gödrökbe szórod őket, az óramutató járásával ellentétes irányban. A gyűjtőkbe is jut mag.</item>
+        <item>Ha az utolsó mag olyan gödörbe esik, amelyben már van mag, kiveszed az összeset, az imént beledobottal együtt, és onnan folytatod. Ez bármelyik térfélen megtörténhet.</item>
+        <item>Ha az utolsó mag üres gödörbe vagy gyűjtőbe esik, vége a körödnek.</item>
+        <item>A gyűjtőben lévő magok a játék végéig ott maradnak.</item>
+        <item>Az nyer, akinek előbb fogynak el a magok a saját fele gödreiből. A gyűjtők nem számítanak.</item>
+    </string-array>
+
+    <string-array name="five_in_row_rules">
+        <item>Felváltva jelöltök meg egy-egy szabad négyzetet a papíron. A szélével nem kell törődni: húzd arrébb a papírt, ha többet szeretnél látni belőle.</item>
+        <item>Az nyer, aki először rak ki ötöt a saját jeleiből egy sorban: vízszintesen, függőlegesen vagy átlósan. A hosszabb sor is számít.</item>
+    </string-array>
+
+    <string-array name="hive_rules">
+        <item>Kerítsd be az ellenfél méhkirálynőjét mind a hat oldalról. Mindegy, hogy kinek a lapkái veszik körül.</item>
+        <item>Amikor te jössz, vagy leraksz egy új lapkát, vagy lépsz eggyel, amely már az asztalon van.</item>
+        <item>Az új lapka csak a saját lapkáidhoz érhet. Az egyetlen kivétel a játék második lapkája, amely az első mellé kerül.</item>
+        <item>Az első lapkád nem lehet a méhkirálynő, de legkésőbb a negyedik körödben le kell raknod. Előtte egyik lapkáddal sem léphetsz.</item>
+        <item>A kaptárnak egyben kell maradnia, ezért nem léphet az a lapka, amelyik összetartja. Szűk réseken sem lehet átcsúszni.</item>
+        <item>Méhkirálynő: egyet lép.</item>
+        <item>Pók: pontosan hármat lép a kaptár körül.</item>
+        <item>Hangya: bármennyit léphet a kaptár körül.</item>
+        <item>Szöcske: egyenes vonalban átugrik a lapkákon az első szabad helyre.</item>
+        <item>Bogár: egyet lép, és a kaptár tetejére is felmászhat. Az alatta lévő lapka nem léphet.</item>
+        <item>Ha semmit sem tudsz lépni, passzolsz. Döntetlen, ha egyszerre kerítitek be mindkét méhkirálynőt, vagy ha ugyanaz az állás harmadszor is előfordul.</item>
+    </string-array>
+</resources>

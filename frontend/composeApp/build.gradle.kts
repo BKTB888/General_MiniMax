@@ -19,6 +19,9 @@ kotlin {
         binaries.executable()
     }
 
+    // For LocalAppLocale, since expect objects are in beta.
+    compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
+
     sourceSets {
         commonMain.dependencies {
             implementation("org.jetbrains.compose.foundation:foundation:1.13.0")

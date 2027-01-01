@@ -1,6 +1,7 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -10,14 +11,27 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
+import org.jetbrains.compose.resources.StringResource
+import resources.Res
+import resources.problem_ended
+import resources.problem_lost
+import resources.problem_unreachable
 
 private val client = HttpClient { install(WebSockets) }
+
+/** Why a game stopped before its end. `message` may name the server's address. */
+enum class Problem(val message: StringResource) {
+    Ended(Res.string.problem_ended),
+    Unreachable(Res.string.problem_unreachable),
+    Lost(Res.string.problem_lost),
+}
 
 /** One game against the engine at the `server` address. It is played while `run` runs. */
 class ServerConnection(private val server: String, private val setup: GameSetup) {
@@ -25,8 +39,12 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
     var state by mutableStateOf<GameState?>(null)
         private set
 
-    /** Why the game stopped before its end. */
-    var problem by mutableStateOf<String?>(null)
+    /** Null unless the game stopped before its end. */
+    var problem by mutableStateOf<Problem?>(null)
+        private set
+
+    /** Whether the board is still showing the seeds of the last move, until it calls `sown`. */
+    var sowing by mutableStateOf(false)
         private set
 
     private val moves = Channel<String>(Channel.UNLIMITED)
@@ -35,12 +53,16 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
     suspend fun run() {
         try {
             receiveGame()
-            if (state?.result == null) problem = "The engine ended the connection."
+            if (state?.result == null) problem = Problem.Ended
         } catch (e: Throwable) {
             // Leaving the game cancels this too, and is no problem.
             currentCoroutineContext().ensureActive()
-            problem = if (state == null) "Can't reach the engine at $server." else "Lost the connection to the engine."
+            problem = if (state == null) Problem.Unreachable else Problem.Lost
         }
+    }
+
+    fun sown() {
+        sowing = false
     }
 
     fun play(place: Int) = answer("$place")
@@ -62,11 +84,13 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
         for (frame in incoming) {
             if (frame !is Frame.Text) continue
             val next = parse(frame.readText())
+            sowing = next is MancalaState && next.frames.size > 1
             state = next
             answered = false
             if (next.result != null) break
             // Lets the board finish showing this move before the next one.
             delay(next.animationMillis.toLong())
+            snapshotFlow { sowing }.first { !it }
         }
         sending.cancel()
     }
@@ -75,7 +99,10 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
     private fun parse(position: String): GameState {
         val seat = JsonPrimitive(if (setup.playerStarts) 0 else 1)
         val board = Json.parseToJsonElement(position).jsonObject
-        return Json.decodeFromJsonElement(JsonObject(board + ("seat" to seat)))
+        val next: GameState = Json.decodeFromJsonElement(JsonObject(board + ("seat" to seat)))
+        if (next !is MancalaState) return next
+        // An engine that starts has already moved in the first position.
+        return next.withPickUps((state as MancalaState?)?.frames?.last() ?: MANCALA_START)
     }
 
     /** Sends the move for the position shown. A second click on the same position is ignored. */

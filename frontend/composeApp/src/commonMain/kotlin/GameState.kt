@@ -1,6 +1,13 @@
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import org.jetbrains.compose.resources.StringResource
+import resources.Res
+import resources.ant
+import resources.beetle
+import resources.grasshopper
+import resources.queen
+import resources.spider
 
 /** A position as the server describes it. */
 @Serializable
@@ -38,6 +45,8 @@ data class Connect4State(
     override val ply: Int,
     override val result: Result?,
 ) : GameState {
+    override val animationMillis get() = 800
+
     /** The discs that won the game. */
     @Transient
     val line = if (result?.winner == null || lastMove == null) {
@@ -54,7 +63,8 @@ data class Connect4State(
 data class MancalaState(
     /**
      * The seeds in each hole, once per seed dropped by the last move and ending with the current
-     * position. Holes 0 to 6 are seat 0's and 7 to 13 seat 1's, 3 and 10 being the stores.
+     * position. `withPickUps` adds the boards between them. Holes 0 to 6 are seat 0's and 7 to
+     * 13 seat 1's, 3 and 10 being the stores.
      */
     val frames: List<List<Int>>,
     /** The holes that can be played. */
@@ -64,10 +74,37 @@ data class MancalaState(
     override val ply: Int,
     override val result: Result?,
 ) : GameState {
-    /** How long each frame is shown. Long sowings go faster. */
-    val frameMillis get() = (3000 / frames.size).coerceIn(30, 160)
-    override val animationMillis get() = frameMillis * frames.size
+    /** How long to show each frame when the move plays by itself. Long sowings go faster. */
+    val frameMillis get() = (5000 / frames.size).coerceIn(50, 280)
+
+    /** The player decides, so `ServerConnection.sowing` tells instead. */
+    override val animationMillis get() = 0
+
+    /** This state with a frame added each time the seeds of a hole are taken. */
+    fun withPickUps(before: List<Int>): MancalaState {
+        if (ply == 0) return this
+        val all = (listOf(before) + frames).zipWithNext().flatMap { (from, to) ->
+            val taken = from.indices.find { to[it] < from[it] }
+            val pickUp = taken?.let { from.toMutableList().apply { this[it] = 0 } }
+            listOfNotNull(pickUp, to)
+        }
+        return copy(frames = all)
+    }
+
+    /** How many seeds of the move are still to be dropped. */
+    fun hand(frame: Int) = frames.last().sum() - frames[frame].sum()
+
+    /** The hole a seed was dropped in, or whose seeds were taken. */
+    fun changed(frame: Int): Int {
+        fun filled(at: Int) =
+            frames[at].indices.find { at > 0 && frames[at][it] > frames[at - 1][it] }
+        // The first seed goes in the hole after the one it was taken from.
+        return filled(frame) ?: ((filled(frame + 1)!! + 13) % 14)
+    }
 }
+
+/** The board before the first move. */
+val MANCALA_START = List(14) { if (it == 3 || it == 10) 0 else 6 }
 
 /** Seat `owner`'s mark. */
 @Serializable
@@ -94,12 +131,12 @@ data class FiveInRowState(
 }
 
 /** The server names a bug by its `letter` in moves. */
-enum class Bug(val label: String, val letter: Char) {
-    Queen("Queen bee", 'Q'),
-    Grasshopper("Grasshopper", 'G'),
-    Spider("Spider", 'S'),
-    Ant("Ant", 'A'),
-    Beetle("Beetle", 'B'),
+enum class Bug(val label: StringResource, val letter: Char) {
+    Queen(Res.string.queen, 'Q'),
+    Grasshopper(Res.string.grasshopper, 'G'),
+    Spider(Res.string.spider, 'S'),
+    Ant(Res.string.ant, 'A'),
+    Beetle(Res.string.beetle, 'B'),
 }
 
 /** Columns count east, and rows south-west. */

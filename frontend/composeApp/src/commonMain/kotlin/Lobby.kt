@@ -39,13 +39,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.engine
+import resources.first_move
+import resources.pick_game
+import resources.play
+import resources.rules
+import resources.thinking_time
+import resources.thinks_for
+import resources.you
 
-/** The first screen: pick a game, how long the engine thinks and who starts. */
+/** The first screen: pick a game, how long the engine thinks, who starts and the language. */
 @Composable
-fun Lobby(onStart: (GameSetup) -> Unit) {
+fun Lobby(language: Language, onLanguage: (Language) -> Unit, onStart: (GameSetup) -> Unit) {
     var game by remember { mutableStateOf(GameKind.Connect4) }
     var thinkMs by remember { mutableIntStateOf(500) }
     var playerStarts by remember { mutableStateOf(true) }
+    var showRules by remember { mutableStateOf(false) }
+
+    val you = stringResource(Res.string.you)
+    val engine = stringResource(Res.string.engine)
 
     Table(game) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -60,20 +74,28 @@ fun Lobby(onStart: (GameSetup) -> Unit) {
                     .padding(bottom = if (wide) 0.dp else 80.dp),
                 verticalArrangement = Arrangement.spacedBy(if (wide) 28.dp else 14.dp),
             ) {
-                Text(
-                    "Pick a game",
-                    fontSize = if (wide) 56.sp else 40.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(Res.string.pick_game),
+                        Modifier.weight(1f),
+                        fontSize = if (wide) 56.sp else 40.sp,
+                        lineHeight = if (wide) 60.sp else 44.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (!wide) LanguageButton(language, Modifier, onLanguage)
+                }
                 GamePicker(game, columns = if (wide) 4 else 2, onPick = { game = it })
 
                 val choices: @Composable (Modifier) -> Unit = { modifier ->
                     ThinkTime(thinkMs, if (wide) Modifier.width(320.dp) else modifier) { thinkMs = it }
                     Choice(
-                        "First move",
+                        stringResource(Res.string.first_move),
                         listOf(true, false),
                         playerStarts,
-                        { if (it) "You" else "Engine" },
+                        { if (it) you else engine },
                         modifier,
                     ) { playerStarts = it }
                 }
@@ -83,17 +105,49 @@ fun Lobby(onStart: (GameSetup) -> Unit) {
                     choices(Modifier.fillMaxWidth())
                 }
 
-                if (wide) PlayButton(game, Modifier, start)
+                if (wide) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlayButton(Modifier, start)
+                        OutlinedAction(stringResource(Res.string.rules)) { showRules = true }
+                    }
+                }
+            }
+            if (wide) {
+                // Filled, since the lobby scrolls behind it in a low window.
+                val corner = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(game.colors().surface)
+                LanguageButton(language, corner, onLanguage)
             }
             if (!wide) {
-                PlayButton(
-                    game,
+                Row(
                     Modifier.align(Alignment.BottomCenter).padding(20.dp, 16.dp).fillMaxWidth(),
-                    start,
-                )
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PlayButton(Modifier.weight(1f), start)
+                    // Filled, since the lobby scrolls behind it.
+                    val filled = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(game.colors().surface)
+                    OutlinedAction(stringResource(Res.string.rules), filled) { showRules = true }
+                }
             }
+            if (showRules) Rules(game) { showRules = false }
         }
     }
+}
+
+/** Switches to the language that isn't shown. */
+@Composable
+private fun LanguageButton(shown: Language, modifier: Modifier, onLanguage: (Language) -> Unit) {
+    val other = Language.entries.first { it != shown }
+    OutlinedAction(other.label, modifier) { onLanguage(other) }
 }
 
 @Composable
@@ -135,8 +189,8 @@ private fun GameCard(
                 .clip(RoundedCornerShape(10.dp))
                 .background(game.colors().surface),
         )
-        Text(game.title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(game.goal, fontSize = 15.sp, lineHeight = 19.sp)
+        Text(stringResource(game.title), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(game.goal), fontSize = 15.sp, lineHeight = 19.sp)
     }
 }
 
@@ -144,12 +198,13 @@ private fun GameCard(
 @Composable
 private fun ThinkTime(thinkMs: Int, modifier: Modifier, onChange: (Int) -> Unit) {
     val ink = LocalContentColor.current
+    val description = stringResource(Res.string.thinking_time)
     Column(modifier) {
-        Text("The engine thinks for up to $thinkMs ms", fontSize = 17.sp)
+        Text(stringResource(Res.string.thinks_for, thinkMs), fontSize = 17.sp)
         Slider(
             value = THINK_TIMES.indexOf(thinkMs).toFloat(),
             onValueChange = { onChange(THINK_TIMES[it.roundToInt()]) },
-            modifier = Modifier.semantics { contentDescription = "Engine thinking time" },
+            modifier = Modifier.semantics { contentDescription = description },
             valueRange = 0f..THINK_TIMES.lastIndex.toFloat(),
             // The stops between both ends.
             steps = THINK_TIMES.size - 2,
@@ -202,7 +257,7 @@ private fun <T> Choice(
 }
 
 @Composable
-private fun PlayButton(game: GameKind, modifier: Modifier, onClick: () -> Unit) {
+private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
     val red = Color(0xFFC8281E)
     Box(
         modifier
@@ -213,7 +268,7 @@ private fun PlayButton(game: GameKind, modifier: Modifier, onClick: () -> Unit) 
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            "Play ${game.title}",
+            stringResource(Res.string.play),
             color = Color.White,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,

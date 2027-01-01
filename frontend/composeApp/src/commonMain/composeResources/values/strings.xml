@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pick_game">Pick a game</string>
+    <string name="first_move">First move</string>
+    <string name="you">You</string>
+    <string name="engine">Engine</string>
+    <string name="thinking_time">Engine thinking time</string>
+    <string name="thinks_for">The engine thinks for up to %1$d ms</string>
+    <string name="play">Play</string>
+
+    <string name="connect4_title">Connect 4</string>
+    <string name="connect4_goal">Line up four discs</string>
+    <string name="mancala_title">Mancala</string>
+    <string name="mancala_goal">Empty your side first</string>
+    <string name="five_in_row_title">Five in a row</string>
+    <string name="five_in_row_goal">Line up five marks</string>
+    <string name="hive_title">Hive</string>
+    <string name="hive_goal">Surround the queen bee</string>
+
+    <string name="connecting">Connecting to the engine</string>
+    <string name="play_again">Play again</string>
+    <string name="leave_game">Leave game</string>
+    <string name="your_turn">Your turn</string>
+    <string name="engine_turn">Engine's turn</string>
+    <string name="draw">It's a draw</string>
+    <string name="you_won">You won</string>
+    <string name="engine_won">The engine won</string>
+    <string name="problem_ended">The engine ended the connection.</string>
+    <string name="problem_unreachable">Can't reach the engine at %1$s.</string>
+    <string name="problem_lost">Lost the connection to the engine.</string>
+
+    <string name="drop_disc">Drop a disc in column %1$d</string>
+    <string name="hole">Hole with %1$d seeds</string>
+    <string name="paper">Squared paper with %1$d marks</string>
+
+    <string name="pass">Pass, you have no move</string>
+    <string name="put_here">Put it here</string>
+    <string name="queen">Queen bee</string>
+    <string name="grasshopper">Grasshopper</string>
+    <string name="spider">Spider</string>
+    <string name="ant">Ant</string>
+    <string name="beetle">Beetle</string>
+    <string name="own_tile">Your %1$s</string>
+    <string name="engine_tile">The engine's %1$s</string>
+    <string name="reserve">%1$s, %2$d left</string>
+
+    <string name="rules">Rules</string>
+    <string name="close">Close</string>
+    <string name="in_hand">Seeds in hand: %1$d</string>
+    <string name="sow_back">Back one step</string>
+    <string name="sow_pause">Pause</string>
+    <string name="sow_play">Play</string>
+    <string name="sow_fast">Play fast</string>
+    <string name="sow_next">Next step</string>
+    <string name="you_sow">You are sowing</string>
+    <string name="engine_sows">The engine is sowing</string>
+
+    <string-array name="connect4_rules">
+        <item>Take turns dropping a disc into one of the seven columns. It falls to the lowest free place.</item>
+        <item>The first to line up four of their own discs wins. The line can go across, up or diagonally.</item>
+        <item>If the board fills up first, it's a draw.</item>
+    </string-array>
+
+    <string-array name="mancala_rules">
+        <item>The board has twelve holes with six seeds each, and a long store at both ends. The lighter half is yours.</item>
+        <item>On your turn, pick a hole on your half. You take all its seeds and drop them one by one into the holes that follow, counterclockwise. The stores get seeds too.</item>
+        <item>If the last seed lands in a hole that already has seeds, you take them all, with the one you just dropped, and keep going from there. This can happen on either half.</item>
+        <item>If the last seed lands in an empty hole or in a store, your turn is over.</item>
+        <item>Seeds in a store stay there until the end.</item>
+        <item>The first player with no seeds left in the holes of their own half wins. The stores don't count.</item>
+    </string-array>
+
+    <string-array name="five_in_row_rules">
+        <item>Take turns marking a free square on the paper. There is no edge to worry about: drag the paper to see more of it.</item>
+        <item>The first to line up five of their own marks wins. The line can go across, up or diagonally, and a longer one counts too.</item>
+    </string-array>
+
+    <string-array name="hive_rules">
+        <item>Surround the other player's queen bee on all six sides. It doesn't matter whose tiles surround it.</item>
+        <item>On your turn, either place a new tile or move one that is already on the table.</item>
+        <item>A new tile may only touch your own tiles. The only exception is the second tile of the game, which goes next to the first.</item>
+        <item>Your first tile can't be the queen bee, but she must be placed by your fourth turn. You can't move any tile before that.</item>
+        <item>The hive must stay in one piece, so a tile that holds it together can't move. Tiles can't squeeze through narrow gaps either.</item>
+        <item>Queen bee: moves one step.</item>
+        <item>Spider: moves exactly three steps around the hive.</item>
+        <item>Ant: moves any number of steps around the hive.</item>
+        <item>Grasshopper: jumps in a straight line over tiles, to the first free place.</item>
+        <item>Beetle: moves one step and can climb on top of the hive. A tile under it can't move.</item>
+        <item>If you can't do anything, you pass. It's a draw if both queen bees get surrounded at once, or if the same position comes up three times.</item>
+    </string-array>
+</resources>

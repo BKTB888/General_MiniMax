@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +30,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.connecting
+import resources.draw
+import resources.engine_sows
+import resources.engine_turn
+import resources.engine_won
+import resources.leave_game
+import resources.play_again
+import resources.rules
+import resources.you_sow
+import resources.you_won
+import resources.your_turn
 
 /** One game after another with the same setup, until the player leaves. */
 @Composable
@@ -38,6 +52,8 @@ fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
     val connection = remember(server, setup, round) { ServerConnection(server, setup) }
     LaunchedEffect(connection) { connection.run() }
     val state = connection.state
+    val problem = connection.problem
+    var showRules by remember { mutableStateOf(false) }
 
     Table(setup.game) {
         Column(
@@ -52,18 +68,23 @@ fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
             ) {
                 Box(Modifier.weight(1f)) {
                     if (state != null) {
-                        Status(setup.game, state)
+                        Status(setup.game, state, connection.sowing)
                     }
                 }
-                if (state?.result != null || connection.problem != null) {
-                    OutlinedAction("Play again") { round++ }
+                if (state?.result != null && !connection.sowing || problem != null) {
+                    OutlinedAction(stringResource(Res.string.play_again)) { round++ }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (state) {
-                    null -> if (connection.problem == null) Text("Connecting to the engine", fontSize = 22.sp)
+                    null -> if (problem == null) Text(stringResource(Res.string.connecting), fontSize = 22.sp)
                     is Connect4State -> Connect4Board(state, connection::play, Modifier)
-                    is MancalaState -> MancalaBoard(state, connection::play, Modifier)
+                    is MancalaState -> MancalaBoard(
+                        state,
+                        connection::play,
+                        connection::sown,
+                        Modifier,
+                    )
                     is FiveInRowState -> FiveInRowBoard(state, connection::play, Modifier)
                     is HiveState -> HiveBoard(state, connection::play, Modifier)
                 }
@@ -73,16 +94,22 @@ fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(connection.problem.orEmpty(), Modifier.weight(1f), fontSize = 15.sp)
-                OutlinedAction("Leave game", onClick = onLeave)
+                Text(
+                    problem?.let { stringResource(it.message, server) }.orEmpty(),
+                    Modifier.weight(1f),
+                    fontSize = 15.sp,
+                )
+                OutlinedAction(stringResource(Res.string.rules)) { showRules = true }
+                OutlinedAction(stringResource(Res.string.leave_game), onClick = onLeave)
             }
         }
+        if (showRules) Rules(setup.game) { showRules = false }
     }
 }
 
-/** Whose turn it is with their piece, or how the game ended. */
+/** Whose turn it is with their piece, or how the game ended. Before that, who is `sowing`. */
 @Composable
-private fun Status(game: GameKind, state: GameState) {
+private fun Status(game: GameKind, state: GameState, sowing: Boolean) {
     val result = state.result
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -91,14 +118,18 @@ private fun Status(game: GameKind, state: GameState) {
         // Both sides sow the same seeds.
         val shown = if (result == null) state.toMove else result.winner
         if (game != GameKind.Mancala && shown != null) Piece(game, shown)
+        val status = when {
+            // The state is already the one after the move.
+            sowing && state.toMove == state.seat -> Res.string.engine_sows
+            sowing -> Res.string.you_sow
+            result == null && state.playerToMove -> Res.string.your_turn
+            result == null -> Res.string.engine_turn
+            result.winner == null -> Res.string.draw
+            result.winner == state.seat -> Res.string.you_won
+            else -> Res.string.engine_won
+        }
         Text(
-            when {
-                result == null && state.playerToMove -> "Your turn"
-                result == null -> "Engine's turn"
-                result.winner == null -> "It's a draw"
-                result.winner == state.seat -> "You won"
-                else -> "The engine won"
-            },
+            stringResource(status),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             fontSize = 34.sp,
             fontWeight = FontWeight.Bold,

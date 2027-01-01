@@ -37,6 +37,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.sqrt
+import org.jetbrains.compose.resources.stringResource
+import resources.Res
+import resources.engine_tile
+import resources.own_tile
+import resources.pass
+import resources.put_here
+import resources.reserve
 
 private val SQRT3 = sqrt(3f)
 private val SELECTED = Color(0xFFFFB800)
@@ -76,7 +83,7 @@ fun HiveBoard(state: HiveState, onMove: (HiveMove) -> Unit, modifier: Modifier) 
             Modifier.weight(1f).fillMaxWidth(),
         )
         if (HiveMove.Pass in movable) {
-            OutlinedAction("Pass, you have no move", Modifier.align(Alignment.CenterHorizontally)) {
+            OutlinedAction(stringResource(Res.string.pass), Modifier.align(Alignment.CenterHorizontally)) {
                 onMove(HiveMove.Pass)
             }
         }
@@ -132,8 +139,9 @@ private fun Hive(
             )
         }
 
+        val putHere = stringResource(Res.string.put_here)
         for ((hex, move) in targets) {
-            HexButton(radius.dp, "Put it here", true, { onMove(move) }, place(middle(hex))) {
+            HexButton(radius.dp, putHere, true, { onMove(move) }, place(middle(hex))) {
                 drawPath(hexPath(center, radius.dp.toPx() * 0.86f), ink.copy(alpha = 0.16f))
                 drawPath(hexPath(center, radius.dp.toPx() * 0.86f), ink, style = Stroke(2.dp.toPx()))
             }
@@ -145,10 +153,10 @@ private fun Hive(
                     if (reducedMotion) snap() else tween(400),
                 )
                 val onTop = state.tiles.none { it.at == tile.at && it.height > tile.height }
-                val owner = if (tile.owner == state.seat) "Your" else "The engine's"
+                val whose = if (tile.owner == state.seat) Res.string.own_tile else Res.string.engine_tile
                 HexButton(
                     radius.dp,
-                    "$owner ${tile.bug.label.lowercase()}",
+                    stringResource(whose, stringResource(tile.bug.label).lowercase()),
                     onTop && tile.owner == state.seat && tile.at in movable,
                     { onPick(tile.at) },
                     place(at),
@@ -190,7 +198,8 @@ private fun Reserve(
                 Modifier.alpha(if (count == 0) 0.3f else 1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                HexButton(radius, "${bug.label}, $count left", bug in playable, { onPick(bug) }) {
+                val description = stringResource(Res.string.reserve, stringResource(bug.label), count)
+                HexButton(radius, description, bug in playable, { onPick(bug) }) {
                     drawHiveTile(bug, owner, center, radius.toPx())
                     if (bug == selected) {
                         val stroke = Stroke(radius.toPx() * 0.12f)
