@@ -218,10 +218,7 @@ private fun DrawScope.drawStepIcon(icon: StepIcon, color: Color) {
 private fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modifier) {
     val holes = state.frames[frame]
     val sowing = frame < state.frames.lastIndex
-    // Only while sowing, since the holes that can be played are ringed the same way after it.
-    val changed = if (sowing && frame > 0) state.changed(frame) else null
-    // The hole the move started from.
-    val picked = if (sowing) state.changed(0) else null
+    val changed = if (sowing) state.changed(frame) else null
 
     val text = rememberTextMeasurer()
     val style = LocalTextStyle.current
@@ -272,8 +269,7 @@ private fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifi
                     }
                     drawSeeds(holes[hole], hole, center, u)
                     val ringColor = when {
-                        hole == changed -> GOLD
-                        hole == picked -> TURQUOISE
+                        hole == changed -> TURQUOISE
                         state.playerToMove && !sowing && hole in state.moves -> GOLD
                         else -> null
                     }
