@@ -44,6 +44,8 @@
     <string name="engine_tile">Ellenséges %1$s</string>
     <string name="reserve">%1$s, még %2$d darab</string>
 
+    <string name="dark_mode">Sötét mód</string>
+    <string name="light_mode">Világos mód</string>
     <string name="rules">Szabályok</string>
     <string name="close">Bezárás</string>
     <string name="in_hand">Magok a kézben: %1$d</string>

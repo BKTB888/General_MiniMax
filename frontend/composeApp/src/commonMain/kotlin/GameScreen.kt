@@ -1,7 +1,6 @@
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,9 +44,14 @@ import resources.you_sow
 import resources.you_won
 import resources.your_turn
 
-/** One game after another with the same setup, until the player leaves. */
+/** One game after another with the same setup, until the player leaves. `switches` go at the top. */
 @Composable
-fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
+fun GameScreen(
+    server: String,
+    setup: GameSetup,
+    switches: @Composable () -> Unit,
+    onLeave: () -> Unit,
+) {
     var round by remember { mutableIntStateOf(0) }
     // One connection plays one game.
     val connection = remember(server, setup, round) { ServerConnection(server, setup) }
@@ -63,7 +68,7 @@ fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
         ) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) {
@@ -71,8 +76,15 @@ fun GameScreen(server: String, setup: GameSetup, onLeave: () -> Unit) {
                         Status(setup.game, state, connection.sowing)
                     }
                 }
-                if (state?.result != null && !connection.sowing || problem != null) {
-                    OutlinedAction(stringResource(Res.string.play_again)) { round++ }
+                // Under each other, to leave room for the status on a phone.
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    switches()
+                    if (state?.result != null && !connection.sowing || problem != null) {
+                        OutlinedAction(stringResource(Res.string.play_again)) { round++ }
+                    }
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -131,8 +143,9 @@ private fun Status(game: GameKind, state: GameState, sowing: Boolean) {
         Text(
             stringResource(status),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            fontSize = 34.sp,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 34.sp),
         )
     }
 }
@@ -140,7 +153,7 @@ private fun Status(game: GameKind, state: GameState, sowing: Boolean) {
 /** The piece seat `owner` plays with. */
 @Composable
 private fun Piece(game: GameKind, owner: Int) {
-    val paper = PaperColors(isSystemInDarkTheme())
+    val paper = PaperColors(LocalDarkMode.current)
     Canvas(Modifier.size(40.dp)) {
         when (game) {
             GameKind.Connect4 -> drawDisc(owner, center, size.width)

@@ -67,12 +67,12 @@ val PIT = Color(0xFF55290F)
 val SEEDS = listOf(Color(0xFFE8B23A), Color(0xFFF3EBDD), Color(0xFF3F9C8F), Color(0xFFE05A47))
 private val OWN_WOOD = Color(0xFFA9633A)
 private val GOLD = Color(0xFFFFD98A)
-private val TURQUOISE = Color(0xFF5FE3D0)
+val TURQUOISE = Color(0xFF5FE3D0)
 
 // Sizes in units of the board standing upright, with the player's half at the bottom.
 private const val WIDTH = 3.2f
 private const val LENGTH = 8f
-private const val PIT_RADIUS = 0.4f
+const val PIT_RADIUS = 0.4f
 
 /** How fast a move is shown. */
 private enum class Pace { Paused, Normal, Fast }
@@ -215,7 +215,7 @@ private fun DrawScope.drawStepIcon(icon: StepIcon, color: Color) {
  * wide one.
  */
 @Composable
-private fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modifier) {
+fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modifier) {
     val holes = state.frames[frame]
     val sowing = frame < state.frames.lastIndex
     val changed = if (sowing) state.changed(frame) else null
@@ -334,7 +334,7 @@ private fun holeCenter(hole: Int, seat: Int): Offset {
 }
 
 /** `count` seeds spread evenly from the middle of a hole. */
-private fun DrawScope.drawSeeds(count: Int, hole: Int, center: Offset, unit: Float) {
+fun DrawScope.drawSeeds(count: Int, hole: Int, center: Offset, unit: Float) {
     val spacing = min(0.105f, 0.29f / sqrt(count.toFloat().coerceAtLeast(1f)))
     for (seed in 0 until count) {
         val angle = seed * 2.4f + hole

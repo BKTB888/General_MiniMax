@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +61,7 @@ class PaperColors(dark: Boolean) {
  */
 @Composable
 fun FiveInRowBoard(state: FiveInRowState, onMove: (Cell) -> Unit, modifier: Modifier) {
-    val paper = PaperColors(isSystemInDarkTheme())
+    val paper = PaperColors(LocalDarkMode.current)
     var size by remember { mutableStateOf(Size.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
     // From the middle of the view to the middle of cell (0, 0), in pixels.

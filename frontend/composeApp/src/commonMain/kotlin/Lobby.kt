@@ -1,7 +1,6 @@
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,9 +49,9 @@ import resources.thinking_time
 import resources.thinks_for
 import resources.you
 
-/** The first screen: pick a game, how long the engine thinks, who starts and the language. */
+/** The first screen: pick a game, how long the engine thinks and who starts. `switches` go at the top. */
 @Composable
-fun Lobby(language: Language, onLanguage: (Language) -> Unit, onStart: (GameSetup) -> Unit) {
+fun Lobby(switches: @Composable () -> Unit, onStart: (GameSetup) -> Unit) {
     var game by remember { mutableStateOf(GameKind.Connect4) }
     var thinkMs by remember { mutableIntStateOf(500) }
     var playerStarts by remember { mutableStateOf(true) }
@@ -85,7 +84,7 @@ fun Lobby(language: Language, onLanguage: (Language) -> Unit, onStart: (GameSetu
                         lineHeight = if (wide) 60.sp else 44.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (!wide) LanguageButton(language, Modifier, onLanguage)
+                    if (!wide) switches()
                 }
                 GamePicker(game, columns = if (wide) 4 else 2, onPick = { game = it })
 
@@ -122,7 +121,7 @@ fun Lobby(language: Language, onLanguage: (Language) -> Unit, onStart: (GameSetu
                     .padding(16.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(game.colors().surface)
-                LanguageButton(language, corner, onLanguage)
+                Box(corner) { switches() }
             }
             if (!wide) {
                 Row(
@@ -141,13 +140,6 @@ fun Lobby(language: Language, onLanguage: (Language) -> Unit, onStart: (GameSetu
             if (showRules) Rules(game) { showRules = false }
         }
     }
-}
-
-/** Switches to the language that isn't shown. */
-@Composable
-private fun LanguageButton(shown: Language, modifier: Modifier, onLanguage: (Language) -> Unit) {
-    val other = Language.entries.first { it != shown }
-    OutlinedAction(other.label, modifier) { onLanguage(other) }
 }
 
 @Composable
@@ -230,7 +222,7 @@ private fun <T> Choice(
     onSelect: (T) -> Unit,
 ) {
     val ink = LocalContentColor.current
-    val onInk = if (isSystemInDarkTheme()) Color.Black else Color.White
+    val onInk = if (LocalDarkMode.current) Color.Black else Color.White
     val shape = RoundedCornerShape(12.dp)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontSize = 17.sp)

@@ -1,5 +1,4 @@
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -15,7 +14,7 @@ import kotlin.math.sqrt
 /** A small picture of `game` being played. Meant for a square. */
 @Composable
 fun GameArt(game: GameKind, modifier: Modifier) {
-    val paper = PaperColors(isSystemInDarkTheme())
+    val paper = PaperColors(LocalDarkMode.current)
     Canvas(modifier) {
         when (game) {
             GameKind.Connect4 -> connect4Art()

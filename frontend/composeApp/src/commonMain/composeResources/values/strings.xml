@@ -44,6 +44,8 @@
     <string name="engine_tile">The engine's %1$s</string>
     <string name="reserve">%1$s, %2$d left</string>
 
+    <string name="dark_mode">Dark mode</string>
+    <string name="light_mode">Light mode</string>
     <string name="rules">Rules</string>
     <string name="close">Close</string>
     <string name="in_hand">Seeds in hand: %1$d</string>

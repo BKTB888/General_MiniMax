@@ -42,8 +42,8 @@ enum class GameKind(
         title = Res.string.connect4_title,
         goal = Res.string.connect4_goal,
         rules = Res.array.connect4_rules,
-        light = TableColors(Color(0xFFFFD54A), Color(0xFF1B2250)),
-        dark = TableColors(Color(0xFF161C3D), Color(0xFFFFE08A)),
+        light = TableColors(Color(0xFFC9E4F2), Color(0xFF1B2250)),
+        dark = TableColors(Color(0xFF161C3D), Color(0xFFFFDCC4)),
     ),
     Mancala(
         title = Res.string.mancala_title,

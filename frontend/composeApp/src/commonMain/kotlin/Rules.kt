@@ -60,8 +60,11 @@ fun Rules(game: GameKind, onClose: () -> Unit) {
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    for (rule in stringArrayResource(game.rules)) {
-                        Text(rule, fontSize = 18.sp, lineHeight = 25.sp)
+                    for ((index, rule) in stringArrayResource(game.rules).withIndex()) {
+                        Column {
+                            Text(rule, fontSize = 18.sp, lineHeight = 25.sp)
+                            RulePicture(game, index)
+                        }
                     }
                 }
             }

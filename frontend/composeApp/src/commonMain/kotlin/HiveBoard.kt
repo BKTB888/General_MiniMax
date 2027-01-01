@@ -45,8 +45,8 @@ import resources.pass
 import resources.put_here
 import resources.reserve
 
-private val SQRT3 = sqrt(3f)
-private val SELECTED = Color(0xFFFFB800)
+val SQRT3 = sqrt(3f)
+val SELECTED = Color(0xFFFFB800)
 
 /** What the player picked up: a bug from the reserve or a tile of the hive. */
 private sealed interface Held {
@@ -97,6 +97,9 @@ fun HiveBoard(state: HiveState, onMove: (HiveMove) -> Unit, modifier: Modifier) 
     }
 }
 
+/** The middle of a hex, in units of a tile's radius. */
+fun middle(hex: Hex) = Offset(SQRT3 * (hex.column - hex.row / 2f), 1.5f * hex.row)
+
 @Composable
 private fun Hive(
     state: HiveState,
@@ -110,8 +113,6 @@ private fun Hive(
     val reducedMotion = LocalReducedMotion.current
     val ink = LocalContentColor.current
     BoxWithConstraints(modifier) {
-        // In units of a tile's radius.
-        fun middle(hex: Hex) = Offset(SQRT3 * (hex.column - hex.row / 2f), 1.5f * hex.row)
         val middles = state.tiles.map { middle(it.at) }.ifEmpty { listOf(Offset.Zero) }
         val left = middles.minOf { it.x }
         val right = middles.maxOf { it.x }
@@ -139,13 +140,6 @@ private fun Hive(
             )
         }
 
-        val putHere = stringResource(Res.string.put_here)
-        for ((hex, move) in targets) {
-            HexButton(radius.dp, putHere, true, { onMove(move) }, place(middle(hex))) {
-                drawPath(hexPath(center, radius.dp.toPx() * 0.86f), ink.copy(alpha = 0.16f))
-                drawPath(hexPath(center, radius.dp.toPx() * 0.86f), ink, style = Stroke(2.dp.toPx()))
-            }
-        }
         for (tile in state.tiles.sortedBy { it.height }) {
             key(tile.id) {
                 val at by animateOffsetAsState(
@@ -172,6 +166,24 @@ private fun Hive(
                         val stroke = Stroke(radius.dp.toPx() * 0.1f)
                         drawPath(hexPath(center, radius.dp.toPx() * 0.88f), ring, style = stroke)
                     }
+                }
+            }
+        }
+
+        // After the tiles, since a beetle can also go on top of one.
+        val putHere = stringResource(Res.string.put_here)
+        for ((hex, move) in targets) {
+            val top = state.tiles.filter { it.at == hex }.maxOfOrNull { it.height }
+            val at = middle(hex) - Offset(0f, 0.2f * (top ?: 0))
+            HexButton(radius.dp, putHere, true, { onMove(move) }, place(at)) {
+                val outline = hexPath(center, radius.dp.toPx() * 0.86f)
+                if (top == null) {
+                    drawPath(outline, ink.copy(alpha = 0.16f))
+                    drawPath(outline, ink, style = Stroke(2.dp.toPx()))
+                } else {
+                    // Stands out on tiles of both colours.
+                    drawPath(outline, Color.Black, style = Stroke(6.dp.toPx()))
+                    drawPath(outline, Color.White, style = Stroke(3.dp.toPx()))
                 }
             }
         }
