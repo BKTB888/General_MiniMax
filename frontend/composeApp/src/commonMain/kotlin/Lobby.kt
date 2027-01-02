@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import resources.engine
 import resources.first_move
 import resources.pick_game
 import resources.play
+import resources.random
 import resources.rules
 import resources.thinking_time
 import resources.thinks_for
@@ -52,7 +54,7 @@ import resources.you
 // What the choices are saved as.
 private const val GAME = "game"
 private const val THINK_MS = "thinkMs"
-private const val PLAYER_STARTS = "playerStarts"
+private const val FIRST_MOVE = "firstMove"
 
 /** The first screen: pick a game, how long the engine thinks and who starts. `switches` go at the top. */
 @Composable
@@ -64,16 +66,20 @@ fun Lobby(switches: @Composable () -> Unit, onStart: (GameSetup) -> Unit) {
     var thinkMs by remember {
         mutableIntStateOf(readSaved(THINK_MS)?.toIntOrNull()?.takeIf { it in THINK_TIMES } ?: 500)
     }
-    var playerStarts by remember { mutableStateOf(readSaved(PLAYER_STARTS) != "false") }
+    var firstMove by remember {
+        val saved = readSaved(FIRST_MOVE)
+        mutableStateOf(FirstMove.entries.find { it.name == saved } ?: FirstMove.You)
+    }
     var showRules by remember { mutableStateOf(false) }
 
     val you = stringResource(Res.string.you)
     val engine = stringResource(Res.string.engine)
+    val random = stringResource(Res.string.random)
 
     Table(game) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val wide = maxWidth >= 720.dp
-            val start = { onStart(GameSetup(game, thinkMs, playerStarts)) }
+            val start = { onStart(GameSetup(game, thinkMs, firstMove)) }
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())
@@ -108,13 +114,19 @@ fun Lobby(switches: @Composable () -> Unit, onStart: (GameSetup) -> Unit) {
                     }
                     Choice(
                         stringResource(Res.string.first_move),
-                        listOf(true, false),
-                        playerStarts,
-                        { if (it) you else engine },
+                        FirstMove.entries,
+                        firstMove,
+                        {
+                            when (it) {
+                                FirstMove.You -> you
+                                FirstMove.Engine -> engine
+                                FirstMove.Random -> random
+                            }
+                        },
                         modifier,
                     ) {
-                        playerStarts = it
-                        save(PLAYER_STARTS, "$it")
+                        firstMove = it
+                        save(FIRST_MOVE, it.name)
                     }
                 }
                 if (wide) {
@@ -243,16 +255,20 @@ private fun <T> Choice(
     val ink = LocalContentColor.current
     val onInk = if (LocalDarkMode.current) Color.Black else Color.White
     val shape = RoundedCornerShape(12.dp)
+    // Less on a phone, where the options share the screen's width.
+    val sidePadding = if (modifier == Modifier) 22.dp else 12.dp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, fontSize = 17.sp)
-        Row(modifier.selectableGroup().clip(shape).border(2.dp, ink, shape)) {
+        // Gives every option the width of the widest one, unless `modifier` sets the width.
+        Row(modifier.width(IntrinsicSize.Max).selectableGroup().clip(shape).border(2.dp, ink, shape)) {
             for (option in options) {
                 val on = option == selected
                 Box(
-                    (if (modifier == Modifier) Modifier else Modifier.weight(1f))
+                    Modifier
+                        .weight(1f)
                         .selectable(on, role = Role.RadioButton) { onSelect(option) }
                         .background(if (on) ink else Color.Transparent)
-                        .padding(horizontal = 22.dp, vertical = 13.dp),
+                        .padding(horizontal = sidePadding, vertical = 13.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

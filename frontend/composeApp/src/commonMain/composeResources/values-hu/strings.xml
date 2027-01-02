@@ -4,6 +4,7 @@
     <string name="first_move">Ki kezd?</string>
     <string name="you">Te</string>
     <string name="engine">Gép</string>
+    <string name="random">Véletlen</string>
     <string name="thinking_time">A gép gondolkodási ideje</string>
     <string name="thinks_for">A gép legfeljebb %1$d ms-ig gondolkodik</string>
     <string name="play">Játék</string>

@@ -4,6 +4,7 @@
     <string name="first_move">First move</string>
     <string name="you">You</string>
     <string name="engine">Engine</string>
+    <string name="random">Random</string>
     <string name="thinking_time">Engine thinking time</string>
     <string name="thinks_for">The engine thinks for up to %1$d ms</string>
     <string name="play">Play</string>

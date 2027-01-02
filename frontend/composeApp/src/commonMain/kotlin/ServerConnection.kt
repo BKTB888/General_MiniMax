@@ -7,12 +7,14 @@ import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlin.random.Random
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -47,6 +49,11 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
     var sowing by mutableStateOf(false)
         private set
 
+    private val playerStarts = when (setup.firstMove) {
+        FirstMove.You -> true
+        FirstMove.Engine -> false
+        FirstMove.Random -> Random.nextBoolean()
+    }
     private val moves = Channel<String>(Channel.UNLIMITED)
     private var answered = false
 
@@ -79,7 +86,8 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
 
     /** Shows each position the server sends, until the one that ends the game. */
     private suspend fun receiveGame() = client.webSocket(server) {
-        send(Frame.Text(Json.encodeToString(setup)))
+        val request = GameRequest(setup.game, setup.thinkMs, playerStarts)
+        send(Frame.Text(Json.encodeToString(request)))
         val sending = launch { for (move in moves) send(Frame.Text(move)) }
         for (frame in incoming) {
             if (frame !is Frame.Text) continue
@@ -97,7 +105,7 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
 
     /** The server describes the board, and the seat was chosen here. */
     private fun parse(position: String): GameState {
-        val seat = JsonPrimitive(if (setup.playerStarts) 0 else 1)
+        val seat = JsonPrimitive(if (playerStarts) 0 else 1)
         val board = Json.parseToJsonElement(position).jsonObject
         val next: GameState = Json.decodeFromJsonElement(JsonObject(board + ("seat" to seat)))
         if (next !is MancalaState) return next
@@ -113,5 +121,9 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
         moves.trySend(move)
     }
 }
+
+/** The first message of a game, which tells the server what to play. */
+@Serializable
+private data class GameRequest(val game: GameKind, val thinkMs: Int, val playerStarts: Boolean)
 
 private val Hex.text get() = "($column, $row)"

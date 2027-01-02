@@ -1,5 +1,4 @@
 import androidx.compose.ui.graphics.Color
-import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringArrayResource
 import org.jetbrains.compose.resources.StringResource
 import resources.Res
@@ -17,13 +16,15 @@ import resources.mancala_rules
 import resources.mancala_title
 
 /** What the player chose in the lobby. */
-@Serializable
 data class GameSetup(
     val game: GameKind,
     /** How long the engine thinks per move. */
     val thinkMs: Int,
-    val playerStarts: Boolean,
+    val firstMove: FirstMove,
 )
+
+/** Who starts. `Random` is decided anew for every game. */
+enum class FirstMove { You, Engine, Random }
 
 /** The times to pick from. The server allows no more than the last one. */
 val THINK_TIMES = listOf(1, 5, 20, 100, 500, 1000, 2000, 5000)
