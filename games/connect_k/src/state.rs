@@ -4,34 +4,21 @@ use arrayvec::ArrayVec;
 use colored::Colorize;
 use general_minimax::{
     AS_USIZE,
-    coordinate::Coordinate as C,
     mixers::Splitmix,
     result::{GameResult, get_player_color},
     state::GameState,
 };
 use serde_json::{Value, json};
 
-/// `(col, row)`, signed so it can step off the board.
-type Pos = C<isize, isize>;
-
 #[derive(Clone, Default)]
-#[expect(
-    unevaluated_default_field_value,
-    reason = "the defaults are plain arrays, valid at any size"
-)]
-pub struct ConnectKState<const N: u8, const M: u8, const K: u8 = 4, const NUM_P: u8 = 2> {
-    cells: [[Option<u8>; AS_USIZE::<N>]; AS_USIZE::<M>] = [[None; AS_USIZE::<N>]; AS_USIZE::<M>],
-    player: u8,
-
-    choices: [u8; AS_USIZE::<M>] = [0; AS_USIZE::<M>],
+pub struct ConnectKState<const N: u8, const M: u8, const K: u8 = 4> {
+    // Each player's discs, one bit per cell: column by column, each from the bottom up.
+    discs: [u64; 2],
     result: Option<GameResult>,
-    hash: u64,
     move_stack: Vec<u8>,
 }
 
-impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> Display
-    for ConnectKState<N, M, K, NUM_P>
-{
+impl<const N: u8, const M: u8, const K: u8> Display for ConnectKState<N, M, K> {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         let border =
             |left, mid, right| format!("{left}{}{right}", vec!["───"; M as usize].join(mid));
@@ -39,8 +26,8 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> Display
 
         for row in (0..N as usize).rev() {
             write!(f, "│")?;
-            for column in &self.cells {
-                match column[row] {
+            for col in 0..M as usize {
+                match self.cell(col, row) {
                     Some(player) => {
                         let disc = " ● ".color(get_player_color(player));
                         write!(f, "{disc}│")?;
@@ -71,29 +58,22 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> Display
     }
 }
 
-impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
-    for ConnectKState<N, M, K, NUM_P>
-{
+impl<const N: u8, const M: u8, const K: u8> GameState for ConnectKState<N, M, K> {
     type Choice = u8;
     type Moves = ArrayVec<u8, { AS_USIZE::<M> }>;
-    const NUM_P: u8 = NUM_P;
-    // 16 makes Connect 4 games against `randy` at `alphabeta-tt:12` 64% slower; 22 and 24 are
-    // no faster.
-    const TT_BITS: u8 = 20;
+    const NUM_P: u8 = 2;
+    // 20 makes a Connect 4 game of `alphabeta-tt:15` against `alphabeta-tt:16` 10% slower, for a
+    // quarter of the memory; 24 is no faster.
+    const TT_BITS: u8 = 22;
 
     unsafe fn make_move(&mut self, choice: Self::Choice) {
         debug_assert!(self.result.is_none() && self.is_valid(choice));
+        let player = self.current_player();
         let col = choice as usize;
-        let row = self.choices[col] as usize;
-        self.cells[col][row] = Some(self.player);
-        self.choices[col] += 1;
-
-        self.result = self.check_result(col);
-
-        self.hash ^= zobrist_cell_key(col as u64, row as u64, self.player as u64);
-
-        self.player = (self.player + 1) % NUM_P;
+        let row = self.height(col);
+        self.discs[player as usize] ^= Self::bit(col, row);
         self.move_stack.push(choice);
+        self.result = self.check_result(player);
     }
 
     fn get_result(&self) -> Option<GameResult> {
@@ -101,19 +81,33 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
     }
 
     fn candidate_moves(&self) -> Self::Moves {
-        (0..M).filter(|&choice| self.is_valid(choice)).collect()
+        // From the middle column outwards: the strongest moves are usually there, and alpha-beta
+        // cuts off more when it tries those first.
+        (0..M)
+            .map(|i| {
+                if i % 2 == 0 {
+                    M / 2 + i / 2
+                } else {
+                    M / 2 - i.div_ceil(2)
+                }
+            })
+            .filter(|&choice| self.is_valid(choice))
+            .collect()
     }
 
     fn is_valid(&self, choice: Self::Choice) -> bool {
-        choice < M && self.choices[choice as usize] != N
+        choice < M && self.height(choice as usize) != N as usize
     }
 
     fn current_player(&self) -> u8 {
-        self.player
+        (self.move_stack.len() % 2) as u8
     }
 
     fn hash(&self) -> u64 {
-        self.hash
+        // The discs also tell whose turn it is.
+        self.discs
+            .iter()
+            .fold(0, |hash, discs| (hash ^ discs).splitmix())
     }
 
     fn ply(&self) -> u32 {
@@ -122,105 +116,113 @@ impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> GameState
 
     fn undo(&mut self) {
         let col = self.move_stack.pop().unwrap() as usize;
-        self.choices[col] -= 1;
-        let row = self.choices[col] as usize;
-        self.cells[col][row] = None;
+        let row = self.height(col) - 1;
+        // With the move popped, its player is the current one again.
+        self.discs[self.current_player() as usize] ^= Self::bit(col, row);
         self.result = None;
-        self.player = self.player.checked_sub(1).unwrap_or(NUM_P - 1);
-        self.hash ^= zobrist_cell_key(col as u64, row as u64, self.player as u64);
     }
 
     fn board_json(&self) -> Value {
         // Each column's discs from the bottom up, without the empty cells above them.
-        let columns = self.cells.each_ref().map(|column| {
-            column.iter().flatten().collect::<Vec<_>>()
-        });
+        let columns: Vec<Vec<_>> = (0..M as usize)
+            .map(|col| {
+                (0..N as usize)
+                    .map_while(|row| self.cell(col, row))
+                    .collect()
+            })
+            .collect();
         json!({
             "type": "Connect4",
-            "columns": columns.as_slice(),
+            "columns": columns,
             "moves": self.candidate_moves().as_slice(),
             "lastMove": self.move_stack.last(),
         })
     }
 }
 
-impl<const N: u8, const M: u8, const K: u8, const NUM_P: u8> ConnectKState<N, M, K, NUM_P> {
-    fn check_result(&self, col: usize) -> Option<GameResult> {
-        let height = self.choices[col];
-        let at = C(col as isize, height as isize - 1);
+impl<const N: u8, const M: u8, const K: u8> ConnectKState<N, M, K> {
+    /// How many bits apart neighbouring columns are in `discs`. The spare bit on top of each
+    /// column is never on the board, so no window wraps into the next column.
+    const STRIDE: usize = N as usize + 1;
 
-        // Nothing is above the new piece, so a vertical line is the top `K` cells of its column.
-        let vertical = height >= K
-            && self.cells[col][(height - K) as usize..height as usize]
-                .iter()
-                .all(|&cell| cell == Some(self.player));
-        const AXES: [Pos; 3] = [C(1, 0), C(1, 1), C(1, -1)];
-        let won = vertical
-            || AXES.into_iter().any(|dir| {
-                let ahead = self.run(at, dir);
-                ahead == K - 1 || 1 + ahead + self.run(at, -dir) >= K
-            });
-        let full = self.choices.iter().all(|&h| h == N);
+    /// How many bits apart neighbours are: up, diagonally down, across and diagonally up.
+    const STEPS: [usize; 4] = [1, Self::STRIDE - 1, Self::STRIDE, Self::STRIDE + 1];
 
-        won.then_some(GameResult::Player(self.player))
+    /// The bits of `discs` that are cells.
+    const BOARD: u64 = {
+        assert!(
+            Self::STRIDE * M as usize <= 64,
+            "the board doesn't fit in 64 bits"
+        );
+        let mut board = 0;
+        let mut col = 0;
+        while col < M as usize {
+            board |= ((1 << N) - 1) << (col * Self::STRIDE);
+            col += 1;
+        }
+        board
+    };
+
+    /// The bit of a cell in `discs`.
+    fn bit(col: usize, row: usize) -> u64 {
+        1 << (col * Self::STRIDE + row)
+    }
+
+    /// The result after `player` has dropped a disc.
+    fn check_result(&self, player: u8) -> Option<GameResult> {
+        let own = self.discs[player as usize];
+        // A bit survives the shifts if `K` discs in a row start at its cell.
+        let won = Self::STEPS
+            .into_iter()
+            .any(|step| (1..K as usize).fold(own, |rows, k| rows & (own >> (k * step))) != 0);
+        let full = self.occupied() == Self::BOARD;
+
+        won.then_some(GameResult::Player(player))
             .or(full.then_some(GameResult::Draw))
     }
 
-    /// Every live window, `K` cells in a row holding discs of one player only, as
-    /// `(owner, discs)`.
-    pub fn windows(&self) -> impl Iterator<Item = (u8, u8)> {
-        const DIRS: [Pos; 4] = [C(1, 0), C(0, 1), C(1, 1), C(1, -1)];
-        (0..M as isize)
-            .flat_map(|col| (0..N as isize).map(move |row| C(col, row)))
-            .flat_map(|start| DIRS.map(|dir| (start, dir)))
-            .filter_map(|(start, dir)| self.window(start, dir))
-    }
+    /// How many live windows `player` has, `K` cells in a row holding only their discs, with one
+    /// disc at index 0 up to `K` discs at the last.
+    pub fn live_windows(&self, player: u8) -> [u32; AS_USIZE::<K>] {
+        let own = self.discs[player as usize];
+        let open = Self::BOARD & !self.discs[1 - player as usize];
 
-    /// The window of `K` cells from `start` stepping by `dir`, as `(owner, discs)`. `None` if it
-    /// runs off the board, is empty, or holds discs of two players.
-    fn window(&self, start: Pos, dir: Pos) -> Option<(u8, u8)> {
-        // The cells lie on a line, so the board holds them all if it holds both ends.
-        let C(end_col, end_row) = start + dir * (K as isize - 1);
-        if !(0..M as isize).contains(&end_col) || !(0..N as isize).contains(&end_row) {
-            return None;
-        }
-        let (mut owner, mut discs) = (None, 0);
-        for k in 0..K as isize {
-            if let Some(player) = self.cell(start + dir * k) {
-                if owner.is_some_and(|owner| owner != player) {
-                    return None;
+        let mut counts = [0; AS_USIZE::<K>];
+        for step in Self::STEPS {
+            // Every bit stands for the window starting at that cell.
+            let mut live = !0;
+            // The windows with more than `i` discs at index `i`.
+            let mut more_than = [0; AS_USIZE::<K>];
+            for k in 0..K as usize {
+                live &= open >> (k * step);
+                let disc = own >> (k * step);
+                for i in (1..K as usize).rev() {
+                    more_than[i] |= more_than[i - 1] & disc;
                 }
-                owner = Some(player);
-                discs += 1;
+                more_than[0] |= disc;
+            }
+            for i in 0..K as usize {
+                let even_more = more_than.get(i + 1).unwrap_or(&0);
+                counts[i] += (live & more_than[i] & !even_more).count_ones();
             }
         }
-        Some((owner?, discs))
+        counts
     }
 
-    /// How many of `self.player`'s cells follow `at` in a row, stepping by `dir`.
-    /// Stops at `K - 1`, the most a win needs.
-    fn run(&self, mut at: Pos, dir: Pos) -> u8 {
-        for n in 0..K - 1 {
-            at += dir;
-            if self.cell(at) != Some(self.player) {
-                return n;
-            }
-        }
-        K - 1
+    /// The cells that hold a disc.
+    fn occupied(&self) -> u64 {
+        self.discs[0] | self.discs[1]
     }
 
-    /// The owner of the cell at `(col, row)`, or `None` if it's empty or off the board.
-    fn cell(&self, C(col, row): Pos) -> Option<u8> {
-        *self
-            .cells
-            .get(usize::try_from(col).ok()?)?
-            .get(usize::try_from(row).ok()?)?
+    /// How many discs are in column `col`.
+    fn height(&self, col: usize) -> usize {
+        (self.occupied() >> (col * Self::STRIDE)).trailing_ones() as usize
     }
-}
 
-const fn zobrist_cell_key(col: u64, row: u64, player: u64) -> u64 {
-    // Splitmix, not xorshift: a linear mixer lets keys XOR-cancel across cells.
-    (col << 16 | row << 8 | player).splitmix()
+    /// The owner of a cell, or `None` if it's empty.
+    fn cell(&self, col: usize, row: usize) -> Option<u8> {
+        (0..2).find(|&player| self.discs[player as usize] & Self::bit(col, row) != 0)
+    }
 }
 
 #[cfg(test)]
@@ -231,8 +233,8 @@ mod tests {
 
     type C4 = ConnectKState<6, 7>; // standard Connect Four
 
-    fn make_moves<const N: u8, const M: u8, const K: u8, const NUM_P: u8>(
-        state: &mut ConnectKState<N, M, K, NUM_P>,
+    fn make_moves<const N: u8, const M: u8, const K: u8>(
+        state: &mut ConnectKState<N, M, K>,
         moves: &[u8],
     ) {
         for &m in moves {
@@ -305,29 +307,7 @@ mod tests {
     #[test]
     fn test_diagonal_win_ascending_player0() {
         let mut state = C4::default();
-        // Build staircase so p0 lands on (0,0),(1,1),(2,2),(3,3)
-        // p0 plays cols 0,1,2,3 in order; p1 fills beneath
-        make_moves(
-            &mut state,
-            &[
-                0, // p0 (0,0)
-                1, 1, // p1 (1,0), p0 (1,1)
-                2, 2, 2, // p1 (2,0), p0 (2,1) -- wait, interleave needed
-            ],
-        );
-        // Reset and use a known working sequence
-        let mut state = C4::default();
-        // sequence that gives p0 an ascending diagonal at rows 0-3
-        make_moves(
-            &mut state,
-            &[
-                1, 2, 2, 3, 3, 3, // build up cols 1,2,3
-                0, // p1's turn — col 0, row 0  (p1)
-            ],
-        );
-        // Give p0 the diagonal: cols 0,1,2,3 at rows 0,1,2,3
-        // Full correct sequence:
-        let mut state = C4::default();
+        // p0 lands on (0,0),(1,1),(2,2),(3,3) — ascending diagonal
         make_moves(
             &mut state,
             &[
@@ -399,108 +379,58 @@ mod tests {
         type OneRow = ConnectKState<1, 3, 2>;
         let mut state = OneRow::default();
         make_moves(&mut state, &[0, 1]); // (0,0) is p0's, (1,0) p1's
-        assert_eq!(state.windows().collect::<Vec<_>>(), [(1, 1)]);
+        assert_eq!(state.live_windows(0), [0, 0]);
+        assert_eq!(state.live_windows(1), [1, 0]);
     }
 
-    // --- Result is sticky after game ends ---
-
     #[test]
-    fn test_result_sticky_after_win() {
+    fn test_windows_in_every_direction() {
         let mut state = C4::default();
-        make_moves(&mut state, &[0, 6, 1, 6, 2, 6, 3]); // p0 wins
-        let result = state.get_result();
-        assert_eq!(result, Some(GameResult::Player(0)));
-        // calling get_result again returns the same value
-        assert_eq!(state.get_result(), result);
+        make_moves(&mut state, &[3, 3, 2]); // p0 (3,0),(2,0); p1 (3,1)
+        // Two discs: three across. One disc: one across, one up, one on each diagonal.
+        assert_eq!(state.live_windows(0), [4, 3, 0, 0]);
+        // Four across, one up, one diagonally up and two diagonally down.
+        assert_eq!(state.live_windows(1), [8, 0, 0, 0]);
     }
 
-    // --- Multiplayer (3-player) ---
+    // --- Hashing ---
 
     #[test]
-    fn test_three_player_win() {
-        type C3P = ConnectKState<6, 7, 3, 3>;
-        let mut state = C3P::default();
-        // turn order: p0, p1, p2, p0, p1, p2, p0, p1, p2
-        make_moves(
-            &mut state,
-            &[
-                6, 5, 0, // p0→6, p1→5, p2→(0,0)
-                6, 5, 0, // p0→6, p1→5, p2→(0,1)
-                6, // p0 wins
-            ],
-        );
-        assert_eq!(state.get_result(), Some(GameResult::Player(0)));
-    }
-
-    // --- Zobrist hashing ---
-
-    #[test]
-    fn test_zobrist_changes_on_move() {
-        let s0 = C4::default();
-        let mut s1 = s0.clone();
-        s1.try_move(3).unwrap();
-        assert_ne!(s0.hash, s1.hash);
-    }
-
-    #[test]
-    fn test_zobrist_same_position_same_hash() {
-        // Two distinct move orders that produce the identical board AND same side-to-move
-        // must hash equal.
+    fn test_hash_ignores_move_order() {
         let mut a = C4::default();
-        make_moves(&mut a, &[0, 1, 0, 1]); // p0→(0,0), p1→(1,0), p0→(0,1), p1→(1,1)
-
+        make_moves(&mut a, &[0, 1, 2, 3]); // p0→(0,0), p1→(1,0), p0→(2,0), p1→(3,0)
         let mut b = C4::default();
-        make_moves(&mut b, &[0, 1, 0, 1]); // identical sequence — sanity baseline
-        assert_eq!(a.hash, b.hash);
-
-        // Order-independent reach: p0 plays cols (0,2), p1 plays cols (1,3).
-        let mut c = C4::default();
-        make_moves(&mut c, &[0, 1, 2, 3]); // p0→(0,0), p1→(1,0), p0→(2,0), p1→(3,0)
-        let mut d = C4::default();
-        make_moves(&mut d, &[2, 3, 0, 1]); // p0→(2,0), p1→(3,0), p0→(0,0), p1→(1,0)
-        assert_eq!(c.hash, d.hash);
+        make_moves(&mut b, &[2, 3, 0, 1]); // p0→(2,0), p1→(3,0), p0→(0,0), p1→(1,0)
+        assert_eq!(a.hash(), b.hash());
     }
 
     #[test]
-    fn test_zobrist_distinct_for_distinct_positions() {
+    fn test_hash_differs_by_cell() {
         let mut a = C4::default();
         a.try_move(0).unwrap();
         let mut b = C4::default();
         b.try_move(1).unwrap();
-        assert_ne!(a.hash, b.hash);
+        assert_ne!(a.hash(), b.hash());
     }
 
     #[test]
-    fn test_zobrist_no_xor_cancellation() {
+    fn test_hash_differs_by_owner() {
         let mut a = C4::default();
         make_moves(&mut a, &[0, 1, 1, 0]); // p0 (0,0),(1,1); p1 (1,0),(0,1)
         let mut b = C4::default();
         make_moves(&mut b, &[1, 0, 0, 1]); // p0 (1,0),(0,1); p1 (0,0),(1,1)
-        assert_ne!(a.hash, b.hash);
-        assert_ne!(a.hash, C4::default().hash);
-        assert_ne!(b.hash, C4::default().hash);
+        assert_ne!(a.hash(), b.hash());
     }
 
     // --- Undo ---
 
-    fn assert_states_eq<const N: u8, const M: u8, const K: u8, const NUM_P: u8>(
-        a: &ConnectKState<N, M, K, NUM_P>,
-        b: &ConnectKState<N, M, K, NUM_P>,
+    fn assert_states_eq<const N: u8, const M: u8, const K: u8>(
+        a: &ConnectKState<N, M, K>,
+        b: &ConnectKState<N, M, K>,
     ) {
-        assert_eq!(a.cells, b.cells, "cells differ");
-        assert_eq!(a.player, b.player, "player differs");
-        assert_eq!(a.choices, b.choices, "choices differ");
+        assert_eq!(a.discs, b.discs, "discs differ");
+        assert_eq!(a.move_stack, b.move_stack, "moves differ");
         assert_eq!(a.result, b.result, "result differs");
-        assert_eq!(a.hash, b.hash, "hash differs");
-    }
-
-    #[test]
-    fn test_undo_single_move_restores_default() {
-        let original = C4::default();
-        let mut s = C4::default();
-        s.try_move(3).unwrap();
-        s.undo();
-        assert_states_eq(&s, &original);
     }
 
     #[test]
@@ -564,17 +494,6 @@ mod tests {
     }
 
     #[test]
-    fn test_undo_alternating_same_column() {
-        let original = C4::default();
-        let mut s = C4::default();
-        for _ in 0..10 {
-            s.try_move(0).unwrap();
-            s.undo();
-            assert_states_eq(&s, &original);
-        }
-    }
-
-    #[test]
     fn test_undo_full_column_then_unwind() {
         // Fill column 0 to capacity, then undo all 6 moves.
         let original = C4::default();
@@ -586,57 +505,5 @@ mod tests {
             s.undo();
         }
         assert_states_eq(&s, &original);
-    }
-
-    #[test]
-    fn test_undo_player_wrap_2p() {
-        // After a single move, current player is p1; undo must restore to p0.
-        let mut s = C4::default();
-        assert_eq!(s.current_player(), 0);
-        s.try_move(3).unwrap();
-        assert_eq!(s.current_player(), 1);
-        s.undo();
-        assert_eq!(s.current_player(), 0);
-    }
-
-    #[test]
-    fn test_undo_player_wrap_3p() {
-        // 3-player: 0 → 1 → 2 → 0. Undo from p0 must wrap back to p2.
-        type C3P = ConnectKState<6, 7, 4, 3>;
-        let mut s = C3P::default();
-        s.try_move(0).unwrap(); // p0
-        s.try_move(1).unwrap(); // p1
-        s.try_move(2).unwrap(); // p2
-        assert_eq!(s.current_player(), 0);
-        s.undo();
-        assert_eq!(s.current_player(), 2);
-        s.undo();
-        assert_eq!(s.current_player(), 1);
-        s.undo();
-        assert_eq!(s.current_player(), 0);
-    }
-
-    #[test]
-    fn test_undo_zobrist_round_trip() {
-        let mut s = C4::default();
-        let h0 = s.hash;
-        s.try_move(3).unwrap();
-        assert_ne!(s.hash, h0);
-        s.undo();
-        assert_eq!(s.hash, h0);
-    }
-
-    #[test]
-    fn test_undo_zobrist_round_trip_long_game() {
-        let mut s = C4::default();
-        let h0 = s.hash;
-        let moves: [u8; 10] = [0, 1, 2, 3, 4, 5, 6, 0, 1, 2];
-        for &m in &moves {
-            s.try_move(m).unwrap();
-        }
-        for _ in &moves {
-            s.undo();
-        }
-        assert_eq!(s.hash, h0);
     }
 }

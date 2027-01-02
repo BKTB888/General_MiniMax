@@ -9,17 +9,15 @@ const OWN: Score = 1.5;
 
 /// Scores `state` for the player to move by its live windows: `K` cells in a row holding discs
 /// of one player only.
-pub fn eval<const N: u8, const M: u8, const K: u8, const NUM_P: u8>(
-    state: &ConnectKState<N, M, K, NUM_P>,
-) -> Score {
+pub fn eval<const N: u8, const M: u8, const K: u8>(state: &ConnectKState<N, M, K>) -> Score {
+    let worth = |player| -> Score {
+        (0..)
+            .zip(state.live_windows(player))
+            .map(|(growths, windows)| windows as Score * GROWTH.powi(growths))
+            .sum()
+    };
     let mover = state.current_player();
-    state
-        .windows()
-        .map(|(owner, discs)| {
-            let worth = GROWTH.powi(discs as i32 - 1);
-            if owner == mover { OWN * worth } else { -worth }
-        })
-        .sum()
+    OWN * worth(mover) - worth(1 - mover)
 }
 
 #[cfg(test)]
