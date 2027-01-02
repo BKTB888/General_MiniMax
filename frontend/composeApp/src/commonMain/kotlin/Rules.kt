@@ -23,8 +23,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
-import resources.Res
-import resources.close
 
 /** How to play `game`, over whatever is on the screen. */
 @Composable
@@ -54,7 +52,7 @@ fun Rules(game: GameKind, onClose: () -> Unit) {
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    OutlinedAction(stringResource(Res.string.close), onClick = onClose)
+                    CloseButton(onClick = onClose)
                 }
                 Column(
                     Modifier.verticalScroll(rememberScrollState()),

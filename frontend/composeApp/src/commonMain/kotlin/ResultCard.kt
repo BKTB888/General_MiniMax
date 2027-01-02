@@ -99,7 +99,7 @@ fun ResultCard(
 }
 
 @Composable
-private fun CloseButton(modifier: Modifier, onClick: () -> Unit) {
+fun CloseButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val ink = LocalContentColor.current
     val description = stringResource(Res.string.close)
     Canvas(
