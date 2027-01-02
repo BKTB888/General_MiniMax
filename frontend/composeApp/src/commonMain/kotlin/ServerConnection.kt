@@ -101,8 +101,9 @@ class ServerConnection(private val server: String, private val setup: GameSetup)
         val board = Json.parseToJsonElement(position).jsonObject
         val next: GameState = Json.decodeFromJsonElement(JsonObject(board + ("seat" to seat)))
         if (next !is MancalaState) return next
-        // An engine that starts has already moved in the first position.
-        return next.withPickUps((state as MancalaState?)?.frames?.last() ?: MANCALA_START)
+        // The first position is the board before any move.
+        val before = state as MancalaState? ?: return next
+        return next.withPickUps(before.frames.last())
     }
 
     /** Sends the move for the position shown. A second click on the same position is ignored. */

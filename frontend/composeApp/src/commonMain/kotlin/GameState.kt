@@ -82,7 +82,6 @@ data class MancalaState(
 
     /** This state with a frame added each time the seeds of a hole are taken. */
     fun withPickUps(before: List<Int>): MancalaState {
-        if (ply == 0) return this
         val all = (listOf(before) + frames).zipWithNext().flatMap { (from, to) ->
             val taken = from.indices.find { to[it] < from[it] }
             val pickUp = taken?.let { from.toMutableList().apply { this[it] = 0 } }

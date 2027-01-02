@@ -18,7 +18,7 @@ use general_minimax::{
 use hive::state::HiveState;
 use mancala::state::MancalaState;
 use serde::Deserialize;
-use tungstenite::WebSocket;
+use tungstenite::{Message, WebSocket};
 
 /// Plays a game with every browser that connects to `address`, such as `0.0.0.0:9001` for port
 /// 9001 on every network this computer is on. Hangs up on browsers that would make more games
@@ -103,11 +103,20 @@ fn start_game(setup: Setup, socket: WebSocket<TcpStream>) {
 
 /// Plays one game between the browser, in `seat`, and a `player_kind` searching with `eval`.
 fn play_against<S: GameState + 'static>(
-    socket: WebSocket<TcpStream>,
+    mut socket: WebSocket<TcpStream>,
     seat: u8,
     player_kind: PlayerKind,
     eval: impl Evaluation<S> + Sync + Copy + 'static,
 ) {
+    let start = S::default();
+    if seat == 1 {
+        // `WebsocketPlayer` sends nothing until the engine has moved.
+        let board = Message::text(start.to_json().to_string());
+        if socket.send(board).is_err() {
+            return;
+        }
+    }
+
     let engine = player_kind.to_player_creator(eval, false)(0);
     let mut players: Vec<Box<dyn Player<S>>> = vec![Box::new(WebsocketPlayer(socket)), engine];
     if seat == 1 {
@@ -115,5 +124,5 @@ fn play_against<S: GameState + 'static>(
     }
     let mut players: Players<S> = players.try_into().ok().expect("a game for two");
 
-    play::<S, false, false>(S::default(), &mut players, None);
+    play::<S, false, false>(start, &mut players, None);
 }
