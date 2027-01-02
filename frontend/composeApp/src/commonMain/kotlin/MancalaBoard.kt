@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -58,9 +59,11 @@ import resources.hole
 import resources.in_hand
 import resources.sow_back
 import resources.sow_fast
+import resources.sow_kept
 import resources.sow_next
 import resources.sow_pause
 import resources.sow_play
+import resources.turn_board
 
 val WOOD = Color(0xFF8A4B2A)
 val PIT = Color(0xFF55290F)
@@ -77,12 +80,18 @@ const val PIT_RADIUS = 0.4f
 /** How fast a move is shown. */
 private enum class Pace { Paused, Normal, Fast }
 
+/** The pace every move starts at. Lasts until the page is closed, so over several games. */
+private var keptPace by mutableStateOf(Pace.Paused)
+
+/** How many quarter turns the player gave the board. Lasts as long as `keptPace`. */
+private var turned by mutableIntStateOf(0)
+
 /** How long the end of a move is shown before the next one. */
 private const val REST_MILLIS = 600L
 
 /**
- * The board and the buttons that show the last move seed by seed. Every move starts paused.
- * `onSown` is called when it has been shown.
+ * The board and the buttons that show the last move seed by seed. Moves start paused, until the
+ * player clicks another pace twice to keep it. `onSown` is called when it has been shown.
  */
 @Composable
 fun MancalaBoard(
@@ -92,7 +101,7 @@ fun MancalaBoard(
     modifier: Modifier,
 ) {
     var frame by remember(state.ply) { mutableIntStateOf(0) }
-    var pace by remember(state.ply) { mutableStateOf(Pace.Paused) }
+    var pace by remember(state.ply) { mutableStateOf(keptPace) }
     val sowing = frame < state.frames.lastIndex
     LaunchedEffect(state.ply, pace) {
         val millis = when (pace) {
@@ -112,67 +121,88 @@ fun MancalaBoard(
         }
     }
 
+    fun pick(next: Pace) {
+        if (pace == next) keptPace = next
+        pace = next
+    }
+
     Column(
         modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Holes(state, frame, onMove, Modifier.weight(1f))
+        Holes(state, frame, onMove, Modifier.weight(1f), turned)
         Text(stringResource(Res.string.in_hand, state.hand(frame)), fontSize = 20.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StepButton(StepIcon.Back, Res.string.sow_back, enabled = frame > 0) {
                 pace = Pace.Paused
                 frame--
             }
-            StepButton(StepIcon.Pause, Res.string.sow_pause, sowing, pace == Pace.Paused) {
-                pace = Pace.Paused
+            // The paces stay enabled after the last seed, since a short move ends before a second click.
+            StepButton(StepIcon.Pause, Res.string.sow_pause, current = pace == Pace.Paused) {
+                pick(Pace.Paused)
             }
             StepButton(StepIcon.Next, Res.string.sow_next, sowing) {
                 pace = Pace.Paused
                 frame++
             }
-            // Parts the buttons that step from the ones that play.
-            Spacer(Modifier.width(12.dp))
-            StepButton(StepIcon.Play, Res.string.sow_play, sowing, pace == Pace.Normal) {
-                pace = Pace.Normal
-            }
-            StepButton(StepIcon.Fast, Res.string.sow_fast, sowing, pace == Pace.Fast) {
-                pace = Pace.Fast
-            }
+            // Parts the buttons that step, play and turn. All of them just fit on a narrow phone.
+            Spacer(Modifier.width(4.dp))
+            StepButton(
+                StepIcon.Play,
+                Res.string.sow_play,
+                current = pace == Pace.Normal,
+                kept = keptPace == Pace.Normal,
+            ) { pick(Pace.Normal) }
+            StepButton(
+                StepIcon.Fast,
+                Res.string.sow_fast,
+                current = pace == Pace.Fast,
+                kept = keptPace == Pace.Fast,
+            ) { pick(Pace.Fast) }
+            Spacer(Modifier.width(4.dp))
+            StepButton(StepIcon.Turn, Res.string.turn_board) { turned = (turned + 1) % 4 }
         }
     }
 }
 
-private enum class StepIcon { Back, Pause, Next, Play, Fast }
+private enum class StepIcon { Back, Pause, Next, Play, Fast, Turn }
 
-/** An icon that is filled in while it is the `current` one. `label` is for screen readers. */
+/**
+ * An icon that is filled in while it is the `current` one, with a dot while it is `kept` for every
+ * move. `label` is for screen readers.
+ */
 @Composable
 private fun StepButton(
     icon: StepIcon,
     label: StringResource,
-    enabled: Boolean,
+    enabled: Boolean = true,
     current: Boolean = false,
+    kept: Boolean = false,
     onClick: () -> Unit,
 ) {
     val ink = LocalContentColor.current
     val surface = GameKind.Mancala.colors().surface
-    val filled = enabled && current
     val shape = RoundedCornerShape(12.dp)
     val description = stringResource(label)
+    val keptDescription = stringResource(Res.string.sow_kept)
     Canvas(
         Modifier
-            .size(52.dp)
+            .size(44.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .clip(shape)
-            .background(if (filled) ink else Color.Transparent)
+            .background(if (current) ink else Color.Transparent)
             .border(2.dp, ink, shape)
             .semantics {
                 contentDescription = description
-                selected = filled
+                selected = current
+                if (kept) stateDescription = keptDescription
             }
             .clickable(enabled, role = Role.Button, onClick = onClick),
     ) {
-        drawStepIcon(icon, if (filled) surface else ink)
+        val color = if (current) surface else ink
+        drawStepIcon(icon, color)
+        if (kept) drawCircle(color, size.width * 0.05f, center + Offset(0f, size.width * 0.32f))
     }
 }
 
@@ -207,15 +237,41 @@ private fun DrawScope.drawStepIcon(icon: StepIcon, color: Color) {
             triangle(-0.2f, 0.01f)
             triangle(0.01f, 0.22f)
         }
+        StepIcon.Turn -> {
+            val radius = 0.17f
+            drawArc(
+                color,
+                startAngle = 0f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = at(-radius, -radius),
+                size = Size(2 * radius, 2 * radius) * size.width,
+                style = Stroke(size.width * 0.06f),
+            )
+            // The arc ends at the top, going right.
+            val path = Path().apply {
+                at(0f, -radius - 0.11f).let { moveTo(it.x, it.y) }
+                at(0.15f, -radius).let { lineTo(it.x, it.y) }
+                at(0f, -radius + 0.11f).let { lineTo(it.x, it.y) }
+                close()
+            }
+            drawPath(path, color)
+        }
     }
 }
 
 /**
- * The board at `frame`, upright in a tall space and lying with the player's half on the right in a
- * wide one.
+ * The board at `frame`, with the player's half at the bottom in a tall space and on the left in a
+ * wide one. `turned` is how many quarter turns clockwise it is from there.
  */
 @Composable
-fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modifier) {
+fun Holes(
+    state: MancalaState,
+    frame: Int,
+    onMove: (Int) -> Unit,
+    modifier: Modifier,
+    turned: Int = 0,
+) {
     val holes = state.frames[frame]
     val sowing = frame < state.frames.lastIndex
     val changed = if (sowing) state.changed(frame) else null
@@ -224,14 +280,20 @@ fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modi
     val style = LocalTextStyle.current
 
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val upright = maxHeight > maxWidth
+        // Quarter turns clockwise from upright.
+        val turns = ((if (maxHeight > maxWidth) 0 else 1) + turned) % 4
+        val upright = turns % 2 == 0
         val unit = if (upright) {
             min(maxWidth / WIDTH, maxHeight / LENGTH)
         } else {
             min(maxWidth / LENGTH, maxHeight / WIDTH)
         }
-        // Turned a quarter counterclockwise when lying, which keeps the sowing direction.
-        fun place(x: Float, y: Float) = if (upright) Offset(x, y) else Offset(y, WIDTH - x)
+        fun place(x: Float, y: Float) = when (turns) {
+            0 -> Offset(x, y)
+            1 -> Offset(LENGTH - y, x)
+            2 -> Offset(WIDTH - x, LENGTH - y)
+            else -> Offset(y, WIDTH - x)
+        }
         fun box(width: Float, length: Float) =
             if (upright) Size(width, length) else Size(length, width)
         val board = box(WIDTH, LENGTH)
@@ -241,8 +303,12 @@ fun Holes(state: MancalaState, frame: Int, onMove: (Int) -> Unit, modifier: Modi
                 val u = unit.toPx()
                 drawRoundRect(WOOD, size = size, cornerRadius = CornerRadius(u * 0.9f))
                 // Only the player's half of an inset board, so it is cut straight across the middle.
-                val middle = if (upright) Offset(0f, size.height / 2) else Offset(size.width / 2, 0f)
-                clipRect(left = middle.x, top = middle.y) {
+                clipRect(
+                    left = if (turns == 3) size.width / 2 else 0f,
+                    top = if (turns == 0) size.height / 2 else 0f,
+                    right = if (turns == 1) size.width / 2 else size.width,
+                    bottom = if (turns == 2) size.height / 2 else size.height,
+                ) {
                     val inset = u * 0.12f
                     drawRoundRect(
                         OWN_WOOD,

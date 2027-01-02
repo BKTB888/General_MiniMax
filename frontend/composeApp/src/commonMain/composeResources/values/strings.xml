@@ -53,7 +53,9 @@
     <string name="sow_pause">Pause</string>
     <string name="sow_play">Play</string>
     <string name="sow_fast">Play fast</string>
+    <string name="sow_kept">Kept for every move</string>
     <string name="sow_next">Next step</string>
+    <string name="turn_board">Turn the board</string>
     <string name="you_sow">You are sowing</string>
     <string name="engine_sows">The engine is sowing</string>
 

@@ -1,4 +1,5 @@
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,25 +24,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import resources.Res
 import resources.connecting
-import resources.draw
 import resources.engine_sows
 import resources.engine_turn
-import resources.engine_won
 import resources.leave_game
 import resources.play_again
 import resources.rules
 import resources.you_sow
-import resources.you_won
 import resources.your_turn
 
 /** One game after another with the same setup, until the player leaves. `switches` go at the top. */
@@ -59,6 +60,16 @@ fun GameScreen(
     val state = connection.state
     val problem = connection.problem
     var showRules by remember { mutableStateOf(false) }
+    val result = state?.result
+    val finished = result != null && !connection.sowing
+    var showResult by remember(connection) { mutableStateOf(false) }
+    LaunchedEffect(connection, finished) {
+        if (finished) {
+            // Leaves time to see the move that ended the game.
+            delay(state.animationMillis + 1000L)
+            showResult = true
+        }
+    }
 
     Table(setup.game) {
         Column(
@@ -82,7 +93,7 @@ fun GameScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     switches()
-                    if (state?.result != null && !connection.sowing || problem != null) {
+                    if (finished || problem != null) {
                         OutlinedAction(stringResource(Res.string.play_again)) { round++ }
                     }
                 }
@@ -112,10 +123,21 @@ fun GameScreen(
                     fontSize = 15.sp,
                 )
                 OutlinedAction(stringResource(Res.string.rules)) { showRules = true }
-                OutlinedAction(stringResource(Res.string.leave_game), onClick = onLeave)
+                LeaveButton(onLeave)
             }
         }
-        if (showRules) Rules(setup.game) { showRules = false }
+        if (showRules) {
+            Rules(setup.game) { showRules = false }
+        } else if (showResult && result != null) {
+            ResultCard(
+                setup.game,
+                result,
+                state.seat,
+                onPlayAgain = { round++ },
+                onLeave = onLeave,
+                onClose = { showResult = false },
+            )
+        }
     }
 }
 
@@ -136,9 +158,7 @@ private fun Status(game: GameKind, state: GameState, sowing: Boolean) {
             sowing -> Res.string.you_sow
             result == null && state.playerToMove -> Res.string.your_turn
             result == null -> Res.string.engine_turn
-            result.winner == null -> Res.string.draw
-            result.winner == state.seat -> Res.string.you_won
-            else -> Res.string.engine_won
+            else -> result.label(state.seat)
         }
         Text(
             stringResource(status),
@@ -152,16 +172,32 @@ private fun Status(game: GameKind, state: GameState, sowing: Boolean) {
 
 /** The piece seat `owner` plays with. */
 @Composable
-private fun Piece(game: GameKind, owner: Int) {
+fun Piece(game: GameKind, owner: Int, size: Dp = 40.dp) {
     val paper = PaperColors(LocalDarkMode.current)
-    Canvas(Modifier.size(40.dp)) {
+    Canvas(Modifier.size(size)) {
         when (game) {
-            GameKind.Connect4 -> drawDisc(owner, center, size.width)
-            GameKind.FiveInRow -> drawPenMark(owner, center, size.width * 1.2f, paper.pens[owner])
-            GameKind.Hive -> drawHiveTile(Bug.Queen, owner, center, size.width / 2)
+            GameKind.Connect4 -> drawDisc(owner, center, this.size.width)
+            GameKind.FiveInRow -> drawPenMark(owner, center, this.size.width * 1.2f, paper.pens[owner])
+            GameKind.Hive -> drawHiveTile(Bug.Queen, owner, center, this.size.width / 2)
             GameKind.Mancala -> {}
         }
     }
+}
+
+/** As big as an `OutlinedAction`, but filled to stand out. */
+@Composable
+fun LeaveButton(onClick: () -> Unit) {
+    Text(
+        stringResource(Res.string.leave_game),
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(RED)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        color = Color.White,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+    )
 }
 
 @Composable

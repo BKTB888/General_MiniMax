@@ -53,7 +53,9 @@
     <string name="sow_pause">Szünet</string>
     <string name="sow_play">Lejátszás</string>
     <string name="sow_fast">Gyors lejátszás</string>
+    <string name="sow_kept">Minden lépésnél így marad</string>
     <string name="sow_next">Következő lépés</string>
+    <string name="turn_board">Tábla elforgatása</string>
     <string name="you_sow">Te vetsz</string>
     <string name="engine_sows">A gép vet</string>
 

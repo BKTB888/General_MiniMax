@@ -26,6 +26,9 @@ import org.jetbrains.compose.resources.preloadFont
 import resources.Res
 import resources.gabarito
 
+/** Fills the buttons that stand out, under white text. */
+val RED = Color(0xFFC8281E)
+
 /** Whether the player asked their system for less motion. */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 

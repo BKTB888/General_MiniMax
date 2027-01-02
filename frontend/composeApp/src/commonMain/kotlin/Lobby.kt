@@ -49,12 +49,22 @@ import resources.thinking_time
 import resources.thinks_for
 import resources.you
 
+// What the choices are saved as.
+private const val GAME = "game"
+private const val THINK_MS = "thinkMs"
+private const val PLAYER_STARTS = "playerStarts"
+
 /** The first screen: pick a game, how long the engine thinks and who starts. `switches` go at the top. */
 @Composable
 fun Lobby(switches: @Composable () -> Unit, onStart: (GameSetup) -> Unit) {
-    var game by remember { mutableStateOf(GameKind.Connect4) }
-    var thinkMs by remember { mutableIntStateOf(500) }
-    var playerStarts by remember { mutableStateOf(true) }
+    var game by remember {
+        val saved = readSaved(GAME)
+        mutableStateOf(GameKind.entries.find { it.name == saved } ?: GameKind.Connect4)
+    }
+    var thinkMs by remember {
+        mutableIntStateOf(readSaved(THINK_MS)?.toIntOrNull()?.takeIf { it in THINK_TIMES } ?: 500)
+    }
+    var playerStarts by remember { mutableStateOf(readSaved(PLAYER_STARTS) != "false") }
     var showRules by remember { mutableStateOf(false) }
 
     val you = stringResource(Res.string.you)
@@ -86,20 +96,29 @@ fun Lobby(switches: @Composable () -> Unit, onStart: (GameSetup) -> Unit) {
                     )
                     if (!wide) switches()
                 }
-                GamePicker(game, columns = if (wide) 4 else 2, onPick = { game = it })
+                GamePicker(game, columns = if (wide) 4 else 2) {
+                    game = it
+                    save(GAME, it.name)
+                }
 
                 val choices: @Composable (Modifier) -> Unit = { modifier ->
-                    ThinkTime(thinkMs, if (wide) Modifier.width(320.dp) else modifier) { thinkMs = it }
+                    ThinkTime(thinkMs, if (wide) Modifier.width(320.dp) else modifier) {
+                        thinkMs = it
+                        save(THINK_MS, "$it")
+                    }
                     Choice(
                         stringResource(Res.string.first_move),
                         listOf(true, false),
                         playerStarts,
                         { if (it) you else engine },
                         modifier,
-                    ) { playerStarts = it }
+                    ) {
+                        playerStarts = it
+                        save(PLAYER_STARTS, "$it")
+                    }
                 }
                 if (wide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) { choices(Modifier) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { choices(Modifier) }
                 } else {
                     choices(Modifier.fillMaxWidth())
                 }
@@ -250,11 +269,10 @@ private fun <T> Choice(
 
 @Composable
 private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
-    val red = Color(0xFFC8281E)
     Box(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(red)
+            .background(RED)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 36.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
